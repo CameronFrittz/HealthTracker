@@ -1,7 +1,7 @@
 // Remote MCP server (Streamable HTTP, stateless JSON responses) at /mcp/<token>.
 // The secret token in the URL is what authorizes writes.
 import {ensureSchema, checkToken, logFood, logFoods, editFood, deleteFood, updateDay, daySummary, history, progress,
-  setTargets, getGoals, createGoal, updateGoal, stats, today, MEALS, GOAL_STATUS} from '../../lib/store.js';
+  setTargets, getGoals, createGoal, updateGoal, deleteGoal, stats, today, MEALS, GOAL_STATUS} from '../../lib/store.js';
 
 const DATE = {type: 'string', description: 'YYYY-MM-DD. Defaults to today in Los Angeles time.'};
 const MEAL = {type: 'string', enum: MEALS, description: 'Which meal it belongs to. Pick the obvious one from context or the time of day. Use "supplement" for vitamins; that is how the days he took his multivitamin are tracked.'};
@@ -66,7 +66,7 @@ const TOOLS = [
     inputSchema: {type: 'object', properties: {from: DATE, to: DATE}}},
   {name: 'get_progress', description: 'Level, XP, current and best streaks, how many of the last 7 days each habit happened (runs, stretching, weigh-ins, targets), unlocked achievements and the closest ones to unlock. Use it to hype him up or suggest what to go for next.',
     inputSchema: {type: 'object', properties: {}}},
-  {name: 'get_goals', description: 'Every goal (main quest): past, current and planned, with dates, reward, daily targets, status and progress.',
+  {name: 'get_goals', description: 'Every goal (main quest, also called a health quest): past, current and planned, with dates, reward, daily targets, status and progress.',
     inputSchema: {type: 'object', properties: {}}},
   {name: 'create_goal', description: 'Start or plan a new goal, e.g. the next cut after the current one. Ask Cameron for anything he has not decided ' +
     '(target, dates, reward) before creating. A goal starting in the future is "planned" and becomes current when the earlier goal is done.',
@@ -74,6 +74,8 @@ const TOOLS = [
   {name: 'update_goal', description: 'Change a goal (the current one unless id is given): rename, move dates, change the target, reward or daily targets, ' +
     'or set status (completed when he reaches it or the date passes, missed, abandoned, active to start a planned one).',
     inputSchema: {type: 'object', properties: {id: {type: 'integer'}, ...GOAL_PROPS, status: {type: 'string', enum: GOAL_STATUS}}}},
+  {name: 'delete_goal', description: 'Delete a goal (quest) by id. Logged food and days are kept. Only when Cameron asks; to end a goal normally use update_goal with a status instead.',
+    inputSchema: {type: 'object', properties: {id: {type: 'integer'}}, required: ['id']}},
   {name: 'set_targets', description: 'Change a daily target or the goal weight/date on the current goal (or goal_id). Only when Cameron asks to.',
     inputSchema: {type: 'object', properties: {goal_id: {type: 'integer'},
       cal: {type: 'number', description: 'Base daily calories'}, eatback_pct: {type: 'number', description: 'Percent of exercise calories added to the budget'},
@@ -83,7 +85,7 @@ const TOOLS = [
 
 const HANDLERS = {log_food: logFood, log_foods: logFoods, edit_food: editFood, delete_food: deleteFood, update_day: updateDay,
   get_day: (db, a) => daySummary(db, a.date), get_history: history, get_progress: progress, set_targets: setTargets,
-  get_goals: getGoals, create_goal: createGoal, update_goal: updateGoal};
+  get_goals: getGoals, create_goal: createGoal, update_goal: updateGoal, delete_goal: deleteGoal};
 
 async function instructions(db) {
   const {goal: g, targets: T} = await stats(db);
