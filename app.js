@@ -116,7 +116,7 @@
 
   // ---------- render ----------
   function render() {
-    renderHud(); renderHero(); renderDay(); renderStreaks(); renderCalendar(); renderQuestLog(); renderAchievements(); renderCharts();
+    renderHud(); renderHero(); renderDay(); renderStreaks(); renderCalendar(); renderRoadmap(); renderQuestLog(); renderAchievements(); renderCharts();
     firstRender = false;
   }
 
@@ -202,6 +202,17 @@
     node.replaceChildren(svg.node());
   }
 
+  // ----- targets for any date (goal, then phase) -----
+  const workedOut = (d) => (d.miles || 0) > 0 || (d.lift || 0) > 0 || (d.exercise_cal || 0) > 0;
+  const phaseOf = (g, d) => (g?.phases || []).find((p) => p.start_date <= d && d <= p.end_date) || null;
+  const goalOn = (d) => data.goals.filter((g) => g.start_date <= d && d <= g.end_date && g.status !== 'abandoned').sort((a, b) => b.start_date.localeCompare(a.start_date))[0] || data.goal;
+  function targetsOn(d) {
+    const g = goalOn(d), t = {...(g?.targets || {})}, p = phaseOf(g, d);
+    if (p) { t.cal = p.rest_cal ?? t.cal; t.workout_cal = p.workout_cal ?? t.workout_cal; t.protein = p.protein ?? t.protein; }
+    t.phase = p?.name || null;
+    return t;
+  }
+
   // ----- day view -----
   const lastDay = () => d3.max([data.today, ...data.goals.filter((g) => g.status !== 'abandoned').map((g) => g.end_date)]);
   function dayRow(date) { return data.stats.days.find((d) => d.date === date); }
@@ -216,10 +227,11 @@
   }
 
   function renderDay() {
-    const s = dayRow(selected), raw = rawDay(selected), T = {...data.targets, ...(s?.targets || {})};
+    const s = dayRow(selected), raw = rawDay(selected), T = {...data.targets, ...(s?.targets || targetsOn(selected))};
     const first = data.stats.days[0]?.date || data.today;
     const isToday = selected === data.today, isFuture = selected > data.today, isBoss = isBossDay(selected);
     $('day-eyebrow').textContent = isBoss ? 'Boss fight' : isToday ? 'Today' : isFuture ? 'Coming up' : `${Math.round((Date.parse(data.today) - Date.parse(selected)) / 864e5)} days ago`;
+    if (T.phase) $('day-eyebrow').textContent += ` · ${T.phase}`;
     $('day-date').textContent = fmtLong(utc(selected));
     $('prev-day').disabled = selected <= first;
     $('next-day').disabled = selected >= lastDay();
@@ -227,7 +239,7 @@
 
     const foods = data.foods.filter((f) => f.date === selected);
     const calories = d3.sum(foods, (f) => f.calories), protein = d3.sum(foods, (f) => f.protein_g);
-    const budget = Math.round(T.cal + T.eatback * (raw.exercise_cal || 0));
+    const budget = s?.budget ?? (T.workout_cal != null ? (workedOut(raw) ? T.workout_cal : T.cal) : Math.round(T.cal + T.eatback * (raw.exercise_cal || 0)));
     const water = raw.water_oz || 0, sleep = raw.sleep_hr || 0;
 
     // rank
@@ -265,7 +277,9 @@
       .attr('font-size', 8.5).attr('letter-spacing', '.12em').attr('fill', C.muted).attr('font-family', 'Inter').attr('font-weight', 700);
     const bonus = budget - T.cal;
     const legend = el('div', {}, el('ul', {class: 'ring-legend'}, rings.map((r) => el('li', {}, el('i', {style: `background:${r.c}`}), el('span', {}, r.name), el('span', {}, el('b', {}, r.txt), ' ', el('span', {class: 'of'}, r.of))))),
-      el('p', {class: `splurge${bonus ? ' on' : ''}`}, bonus ? `🔥 +${f0(bonus)} cal earned from today’s workout` : isFuture ? 'Work out to earn bonus calories.' : 'No workout yet. Every one raises today’s budget.'));
+      el('p', {class: `splurge${bonus ? ' on' : ''}`}, T.workout_cal != null
+        ? (bonus > 0 ? `🔥 Workout day: ${f0(T.workout_cal)} cal budget (+${f0(bonus)})` : `Rest day budget ${f0(T.cal)}. Work out to unlock ${f0(T.workout_cal)}.`)
+        : bonus ? `🔥 +${f0(bonus)} cal earned from today’s workout` : isFuture ? 'Work out to earn bonus calories.' : 'No workout yet. Every one raises today’s budget.'));
     $('rings').replaceChildren(svg.node(), legend);
 
     // quests
@@ -433,6 +447,39 @@
         boss ? el('span', {class: 't-boss'}, 'BOSS') : s?.logged && !other ? dots : el('span')));
     }
     $('cal').replaceChildren(...kids);
+  }
+
+  // ----- roadmap: every goal and phase on one timeline -----
+  function renderRoadmap() {
+    const PAL = ['#ff6b3d', '#5b8cff', '#22d3c5', '#f5c542', '#c084fc', '#f472b6'];
+    const segs = [];
+    for (const g of [...data.goals].filter((x) => x.status !== 'abandoned').sort((a, b) => a.start_date.localeCompare(b.start_date))) {
+      const parts = g.phases?.length ? g.phases : [{name: g.name, start_date: g.start_date, end_date: g.end_date, rest_cal: g.targets.cal, workout_cal: g.targets.workout_cal}];
+      for (const p of parts) segs.push({...p, goal: g, protein: p.protein ?? g.targets.protein});
+    }
+    if (!segs.length) { $('roadmap').hidden = true; return; }
+    $('roadmap').hidden = false;
+    const t0 = Date.parse(segs[0].start_date), t1 = Date.parse(addDays(segs.at(-1).end_date, 1)), span = t1 - t0;
+    const pos = (d) => (100 * (Date.parse(d) - t0)) / span;
+    $('roadmap-range').textContent = `${fmtShort(utc(segs[0].start_date))} ${segs[0].start_date.slice(0, 4)} – ${fmtShort(utc(segs.at(-1).end_date))} ${segs.at(-1).end_date.slice(0, 4)}`;
+    const bar = el('div', {class: 'rm-bar'}, segs.map((p, i) => el('span', {class: 'rm-seg', title: p.name,
+      style: `left:${pos(p.start_date)}%;width:${pos(addDays(p.end_date, 1)) - pos(p.start_date)}%;background:${PAL[i % PAL.length]}`})));
+    if (data.today >= segs[0].start_date && data.today <= segs.at(-1).end_date) bar.append(el('span', {class: 'rm-now', style: `left:${pos(data.today)}%`}, el('b', {}, 'You')));
+    const months = d3.utcMonth.range(d3.utcMonth.ceil(new Date(t0)), new Date(t1));
+    const ticks = el('div', {class: 'rm-ticks'}, months.map((m) => el('span', {style: `left:${pos(m.toISOString().slice(0, 10))}%`}, d3.utcFormat('%b')(m))));
+    const rows = segs.map((p, i) => {
+      const state = data.today > p.end_date ? 'done' : data.today >= p.start_date ? 'now' : 'next';
+      const days = Math.round((Date.parse(p.end_date) - Date.parse(p.start_date)) / 864e5) + 1;
+      return el('div', {class: `rm-row ${state}`},
+        el('i', {style: `background:${PAL[i % PAL.length]}`}),
+        el('div', {class: 'rm-name'}, el('b', {}, p.name), el('span', {class: 'muted small'}, `${p.goal.reward_icon || ''} ${p.goal.name} · ${fmtShort(utc(p.start_date))} – ${fmtShort(utc(p.end_date))} · ${days} days`)),
+        el('div', {class: 'rm-cals'},
+          el('span', {}, el('span', {class: 'lbl'}, 'Rest '), el('b', {}, p.rest_cal != null ? f0(p.rest_cal) : '—')),
+          el('span', {}, el('span', {class: 'lbl'}, 'Workout '), el('b', {}, p.workout_cal != null ? f0(p.workout_cal) : '—')),
+          el('span', {}, el('span', {class: 'lbl'}, 'Protein '), el('b', {}, `${f0(p.protein)} g`))),
+        el('span', {class: `rm-state s-${state}`}, state === 'now' ? 'Now' : state === 'done' ? 'Done' : 'Up next'));
+    });
+    $('roadmap-body').replaceChildren(el('div', {class: 'rm-track'}, bar, ticks), el('div', {class: 'rm-rows'}, rows));
   }
 
   // ----- quest log: every goal -----
