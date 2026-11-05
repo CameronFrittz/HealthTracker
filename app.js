@@ -251,6 +251,7 @@
       {icon: '💧', name: `Drink ${f0(T.water)} oz`, v: water, t: T.water, val: `${f0(water)} / ${f0(T.water)} oz`, done: water >= T.water, xp: 50, color: C.water},
       {icon: '😴', name: `Sleep ${f1(T.sleep)} h`, v: sleep, t: T.sleep, val: sleep ? `${hm(sleep)}` : 'not logged', done: sleep >= T.sleep, xp: 50, color: C.sleep},
       {icon: '⚖️', name: 'Weigh in', bonus: true, v: raw.weight_lb != null ? 1 : 0, t: 1, val: raw.weight_lb != null ? `${f1(raw.weight_lb)} lb` : 'after your workout', done: raw.weight_lb != null, xp: 25, color: C.move},
+      {icon: '🧘', name: 'Stretch or yoga', bonus: true, v: raw.stretch || 0, t: 1, val: raw.stretch ? `${raw.stretch} session${raw.stretch > 1 ? 's' : ''}${raw.stretch_min ? ` · ${f0(raw.stretch_min)} min` : ''}` : 'even 10 minutes', done: (raw.stretch || 0) > 0, xp: 20, color: '#f472b6'},
       {icon: '👟', name: 'Move', bonus: true, v: raw.miles || 0, t: 2, val: raw.miles ? `${f1(raw.miles)} mi · ${f0(raw.exercise_cal || 0)} cal` : 'any run counts', done: (raw.miles || 0) > 0, xp: 20, color: C.move},
     ];
     const main = quests.filter((q) => !q.bonus && q.done).length;
@@ -287,6 +288,7 @@
     }
     const extras = [];
     if (raw.exercise || raw.miles) extras.push(el('div', {class: 'extra'}, el('span', {class: 'lbl'}, '👟 Workout'), el('p', {}, raw.exercise || `${f1(raw.miles)} mi`, raw.exercise_cal ? ` · ${f0(raw.exercise_cal)} cal` : '')));
+    if (raw.stretch) extras.push(el('div', {class: 'extra'}, el('span', {class: 'lbl'}, '🧘 Stretch / yoga'), el('p', {}, `${raw.stretch} session${raw.stretch > 1 ? 's' : ''}`, raw.stretch_min ? ` · ${f0(raw.stretch_min)} min` : '')));
     if (raw.weight_lb != null) extras.push(el('div', {class: 'extra'}, el('span', {class: 'lbl'}, '⚖️ Weigh-in'), el('p', {}, `${f1(raw.weight_lb)} lb`)));
     if (raw.sleep_hr != null) extras.push(el('div', {class: 'extra'}, el('span', {class: 'lbl'}, '😴 Slept'), el('p', {}, hm(raw.sleep_hr))));
     if (raw.note) extras.push(el('div', {class: 'extra note'}, el('span', {class: 'lbl'}, '📝 Note'), el('p', {}, raw.note)));
@@ -295,16 +297,49 @@
 
   // ----- streaks -----
   function renderStreaks() {
-    const s = data.stats.streaks || {}, b = data.stats.best_streaks || {};
-    const defs = [['logging', '🔥', 'days logging'], ['budget', '🎯', 'under budget'], ['protein', '💪', 'protein days'], ['water', '💧', 'water days'], ['sleep', '😴', 'good nights'], ['weigh_in', '⚖️', 'weigh-ins']];
+    const s = data.stats.streaks || {}, b = data.stats.best_streaks || {}, w = data.stats.last7 || {};
+    const defs = [['logging', '🔥', 'days logging'], ['budget', '🎯', 'under budget'], ['protein', '💪', 'protein days'], ['water', '💧', 'water days'],
+      ['sleep', '😴', 'good nights'], ['run', '👟', 'run days'], ['stretch', '🧘', 'stretch days'], ['weigh_in', '⚖️', 'weigh-ins']];
     $('streak-grid').replaceChildren(...defs.map(([k, icon, lbl]) => {
       const n = s[k] || 0;
       const num = el('span', {class: 'stat-num', id: `st-${k}`}, '0');
       const card = el('div', {class: `streak${n >= 2 ? ' hot' : ''}${n === 0 ? ' cold' : ''}`},
-        el('div', {class: 's-top'}, el('span', {class: 's-icon'}, icon), el('span', {class: 's-best'}, `best ${b[k] || 0}`)), num, el('div', {class: 's-lbl'}, lbl));
+        el('div', {class: 's-top'}, el('span', {class: 's-icon'}, icon), el('span', {class: 's-best'}, `best ${b[k] || 0}`)), num, el('div', {class: 's-lbl'}, lbl),
+        el('div', {class: 's-week'}, el('b', {}, w[k] ?? 0), ' of last 7 days'));
       countTo(num, n);
       return card;
     }));
+    renderHabits();
+  }
+
+  // ----- last 7 days habit grid -----
+  function renderHabits() {
+    const byDate = new Map(data.stats.days.map((d) => [d.date, d]));
+    const first = data.stats.days[0]?.date || data.today;
+    const dates = d3.range(6, -1, -1).map((i) => addDays(data.today, -i));
+    $('habit-range').textContent = `${fmtShort(utc(dates[0]))} – ${fmtShort(utc(dates[6]))}`;
+    const habits = [
+      ['👟', 'Run', (d) => (d.miles || 0) > 0, C.move],
+      ['🧘', 'Stretch / yoga', (d) => (d.stretch || 0) > 0, '#f472b6'],
+      ['⚖️', 'Weigh-in', (d) => d.weight_lb != null, '#a78bfa'],
+      ['🎯', 'Under budget', (d) => d.hit?.calories, C.cal],
+      ['💪', 'Protein', (d) => d.hit?.protein, C.pro],
+      ['💧', 'Water', (d) => d.hit?.water, C.water],
+      ['😴', 'Sleep', (d) => d.hit?.sleep, C.sleep],
+    ];
+    const kids = [el('span'), ...dates.map((d) => el('span', {class: `h-day${d === data.today ? ' today' : ''}`}, fmtDow(utc(d)).slice(0, 2))), el('span')];
+    for (const [icon, name, fn, color] of habits) {
+      let n = 0;
+      kids.push(el('span', {class: 'h-name'}, el('span', {}, icon), el('span', {}, name)));
+      for (const d of dates) {
+        const row = byDate.get(d), on = row && fn(row);
+        if (on) n += 1;
+        kids.push(el('span', {class: `h-cell${on ? ' on' : ''}${d < first ? ' pre' : ''}`, title: `${name} · ${fmtShort(utc(d))}${on ? ' ✓' : ''}`,
+          style: on ? `background:${color};box-shadow:0 0 10px ${color}55` : null}));
+      }
+      kids.push(el('span', {class: 'h-count'}, n, el('small', {}, '/7')));
+    }
+    $('habit-grid').replaceChildren(...kids);
   }
 
   // ----- calendar -----
@@ -320,7 +355,8 @@
       const cls = ['tile', out && 'out', future && !boss && 'future', iso === data.today && 'today', iso === selected && 'sel', boss && 'boss', s?.rank && `r-${s.rank}`].filter(Boolean).join(' ');
       const dots = el('span', {class: 't-dots'}, ['calories', 'protein', 'water', 'sleep'].map((k, i) => el('i', {style: s?.hit?.[k] ? `background:${[C.cal, C.pro, C.water, C.sleep][i]}` : null})));
       const tile = el('button', {class: cls, type: 'button', disabled: out || null, 'aria-label': `${fmtLong(d)}${s?.rank ? `, rank ${s.rank}` : ''}`, onclick: () => !out && select(iso, true)},
-        el('span', {class: 't-n'}, d3.utcFormat('%-d')(d)),
+        el('span', {class: 't-top'}, el('span', {class: 't-n'}, d3.utcFormat('%-d')(d)),
+          el('span', {class: 't-tags'}, `${(s?.miles || 0) > 0 ? '👟' : ''}${(s?.stretch || 0) > 0 ? '🧘' : ''}${s?.weight_lb != null ? '⚖️' : ''}`)),
         boss ? el('span', {class: 't-rank'}, '🦃') : el('span', {class: `t-rank${s?.rank ? ` r-${s.rank}` : ''}`}, s?.rank || (future ? '·' : '')),
         boss ? el('span', {class: 't-boss'}, 'BOSS') : s?.logged ? dots : el('span'));
       kids.push(tile);
@@ -331,16 +367,20 @@
   // ----- achievements -----
   function renderAchievements() {
     const list = data.stats.achievements;
-    const on = list.filter((a) => a.unlocked);
-    $('ach-count').textContent = `${on.length} of ${list.length} unlocked`;
-    const sorted = [...on.sort((a, b) => (b.unlocked_on || '').localeCompare(a.unlocked_on || '')), ...list.filter((a) => !a.unlocked).sort((a, b) => b.progress / b.goal - a.progress / a.goal)];
-    $('ach-grid').replaceChildren(...sorted.map((a) => el('div', {class: `badge ${a.unlocked ? 'on' : 'locked'}`, 'data-ach': a.id},
+    const on = list.filter((a) => a.unlocked).sort((a, b) => (b.unlocked_on || '').localeCompare(a.unlocked_on || '') || b.xp - a.xp);
+    const hidden = list.length - on.length;
+    $('ach-count').textContent = `${on.length} unlocked${hidden ? ` · ${hidden} hidden` : ' · all of them'}`;
+    const tiles = on.map((a) => el('div', {class: 'badge on', 'data-ach': a.id},
       el('span', {class: 'b-icon'}, a.icon),
       el('span', {class: 'b-name'}, a.name),
       el('span', {class: 'b-desc'}, a.desc),
-      el('span', {class: 'b-meta'}, a.unlocked
-        ? `✓ ${fmtShort(utc(a.unlocked_on))} · +${a.xp} XP`
-        : [el('span', {class: 'b-bar'}, el('span', {style: `width:${(100 * a.progress) / a.goal}%`})), `${a.goal === 1 ? '' : `${Math.round(a.progress * 10) / 10}/${a.goal} · `}+${a.xp}`]))));
+      el('span', {class: 'b-meta'}, `✓ ${fmtShort(utc(a.unlocked_on))} · +${a.xp} XP`)));
+    if (hidden) tiles.push(el('div', {class: 'badge mystery'},
+      el('span', {class: 'b-icon'}, '❔'),
+      el('span', {class: 'b-name'}, `${hidden} more to discover`),
+      el('span', {class: 'b-desc'}, 'Keep logging. They unlock when you least expect it.'),
+      el('span', {class: 'b-meta'}, `${f0(d3.sum(list.filter((a) => !a.unlocked), (a) => a.xp))} XP up for grabs`)));
+    $('ach-grid').replaceChildren(...tiles);
   }
 
   // ----- charts -----
