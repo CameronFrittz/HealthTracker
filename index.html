@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Operation iPad Pro</title>
-<meta name="description" content="Cameron's road to 162 lb by Thanksgiving: calories, protein, water, sleep and miles, logged live.">
+<meta name="description" content="Cameron's health quests: calories, protein, water, sleep, workouts and goals, logged live.">
 <meta name="theme-color" content="#0b0b10">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🦃</text></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -20,7 +20,7 @@
 <header class="hud">
   <div class="hud-brand">
     <span class="hud-logo">🦃</span>
-    <span class="hud-name">OPERATION <b>iPAD PRO</b></span>
+    <span class="hud-name" id="hud-name">OPERATION <b>—</b></span>
   </div>
   <div class="hud-stats">
     <div class="chip chip-streak" title="Days in a row with food logged"><span class="flame">🔥</span><b id="hud-streak">—</b><span class="chip-sub">streak</span></div>
@@ -36,11 +36,11 @@
 
   <section class="hero card" id="mission">
     <div class="hero-main">
-      <p class="eyebrow">Main quest</p>
-      <h1>Drop 4 lb by Thanksgiving.<br><span class="grad">Earn the iPad.</span></h1>
+      <p class="eyebrow" id="quest-name">Main quest</p>
+      <h1 id="quest-title">—</h1>
       <div class="countdown">
         <span class="mega" id="days-left">—</span>
-        <span class="countdown-sub">days until<br>Thanksgiving</span>
+        <span class="countdown-sub" id="countdown-label">days left</span>
       </div>
       <div class="trio">
         <div><span class="lbl">Start</span><span class="num" id="w-start">—</span></div>
@@ -99,12 +99,22 @@
   </section>
 
   <section class="card" id="campaign">
-    <div class="sec-head"><h2>Campaign map</h2><p class="muted">Every day to Thanksgiving. Tap a day to see it.</p></div>
+    <div class="sec-head"><h2>Campaign map</h2><p class="muted">Tap a day to see it.</p></div>
+    <div class="cal-nav">
+      <button class="nav-btn" id="cal-prev" aria-label="Previous month">‹</button>
+      <h3 id="cal-month">—</h3>
+      <button class="nav-btn" id="cal-next" aria-label="Next month">›</button>
+    </div>
     <div class="cal" id="cal"></div>
     <ul class="legend">
       <li><i class="r-S">S</i> all 4 targets</li><li><i class="r-A">A</i> 85+</li><li><i class="r-B">B</i> 70+</li><li><i class="r-C">C</i> 50+</li><li><i class="r-D">D</i> under 50</li>
       <li class="dots-key"><i style="background:var(--cal)"></i>budget <i style="background:var(--pro)"></i>protein <i style="background:var(--water)"></i>water <i style="background:var(--sleep)"></i>sleep</li>
     </ul>
+  </section>
+
+  <section id="quest-log">
+    <div class="sec-head"><h2>Quest log</h2><p class="muted" id="questlog-count">—</p></div>
+    <div class="questlog" id="questlog"></div>
   </section>
 
   <section id="trophies">
@@ -115,7 +125,7 @@
   <section id="trends">
     <div class="sec-head"><h2>Trends</h2></div>
     <div class="charts">
-      <div class="card"><h3>Weight vs goal path</h3><p class="muted small">Below the dashed line means ahead of pace.</p><div class="chart" id="c-weight"></div></div>
+      <div class="card"><h3 id="c-weight-title">Weight vs goal path</h3><p class="muted small">Ahead of the dashed line means ahead of pace.</p><div class="chart" id="c-weight"></div></div>
       <div class="card"><h3>Energy in vs out</h3><p class="muted small">Eaten above the line, burned below. Red went over budget.</p><div class="chart" id="c-energy"></div></div>
       <div class="card"><h3>Protein</h3><p class="muted small">Grams per day vs target.</p><div class="chart" id="c-protein"></div></div>
       <div class="card"><h3>Water</h3><p class="muted small">Ounces per day vs target.</p><div class="chart" id="c-water"></div></div>

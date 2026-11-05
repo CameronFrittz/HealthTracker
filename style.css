@@ -208,6 +208,28 @@ h3 { font-size: 1rem; font-weight: 600; }
 
 @media (min-width: 720px) { .tile { aspect-ratio: 1.45 / 1; } }
 
+.cal-nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.cal-nav h3 { font-family: var(--display); font-size: 1rem; }
+.cal-nav .nav-btn { width: 36px; height: 36px; font-size: 1.2rem; }
+.tile.other { visibility: hidden; }
+
+/* Quest log */
+.questlog { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 12px; }
+.qlog { display: grid; grid-template-columns: 52px 1fr; gap: 14px; align-items: center; padding: 16px; border-radius: var(--r); border: 1px solid var(--line); background: linear-gradient(180deg, var(--panel2), var(--panel)); }
+.qlog.cur { border-color: rgba(255, 107, 61, .55); box-shadow: inset 0 0 30px rgba(255, 107, 61, .08); }
+.qlog.won { border-color: rgba(255, 211, 77, .55); }
+.ql-icon { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; font-size: 1.6rem; background: var(--line); }
+.qlog.won .ql-icon { background: linear-gradient(135deg, rgba(255, 211, 77, .35), rgba(255, 61, 139, .3)); }
+.ql-main { display: grid; gap: 5px; min-width: 0; }
+.ql-top { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.ql-status { font-size: .68rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; padding: 3px 8px; border-radius: 99px; background: var(--line); color: var(--muted); white-space: nowrap; }
+.ql-status.s-inprogress { background: rgba(255, 107, 61, .18); color: var(--cal); }
+.ql-status.s-won { background: rgba(255, 211, 77, .18); color: var(--rS); }
+.ql-status.s-upnext { background: rgba(91, 140, 255, .16); color: var(--pro); }
+.ql-sub { font-size: .78rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ql-bar { height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.ql-bar span { display: block; height: 100%; background: var(--grad); border-radius: 99px; }
+
 /* Achievements */
 .ach { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr)); gap: 12px; }
 .badge { padding: 16px; border-radius: var(--r); border: 1px solid var(--line); background: linear-gradient(180deg, var(--panel2), var(--panel)); display: grid; grid-template-columns: 48px 1fr; gap: 4px 12px; align-items: center; position: relative; overflow: hidden; }
@@ -259,5 +281,5 @@ h3 { font-size: 1rem; font-weight: 600; }
   .tile.today { animation: pulse 2.2s ease-in-out infinite; }
   .wrap > section { animation: rise .6s cubic-bezier(.2, .8, .2, 1) both; }
   .wrap > section:nth-child(2) { animation-delay: .06s; } .wrap > section:nth-child(3) { animation-delay: .12s; }
-  .wrap > section:nth-child(4) { animation-delay: .18s; } .wrap > section:nth-child(5) { animation-delay: .24s; }
+  .wrap > section:nth-child(4) { animation-delay: .18s; } .wrap > section:nth-child(n+5) { animation-delay: .24s; }
 }

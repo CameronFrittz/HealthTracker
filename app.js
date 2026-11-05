@@ -116,7 +116,7 @@
 
   // ---------- render ----------
   function render() {
-    renderHud(); renderHero(); renderDay(); renderStreaks(); renderCalendar(); renderAchievements(); renderCharts();
+    renderHud(); renderHero(); renderDay(); renderStreaks(); renderCalendar(); renderQuestLog(); renderAchievements(); renderCharts();
     firstRender = false;
   }
 
@@ -128,79 +128,102 @@
     requestAnimationFrame(() => { $('hud-xpfill').style.width = `${(100 * s.xp_into) / s.xp_for_next}%`; });
   }
 
+  function goalUnit(g) { return g?.metric === 'body_fat' ? '%' : 'lb'; }
+  const isBossDay = (d) => data.goals.some((g) => g.end_date === d && g.status !== 'abandoned');
+
   function renderHero() {
-    const p = data.stats.progress || {}, T = data.targets;
-    countTo($('days-left'), p.days_left ?? Math.round((Date.parse(T.goal_date) - Date.parse(data.today)) / 864e5));
-    $('w-start').textContent = p.start_weight != null ? f1(p.start_weight) : '—';
-    $('w-now').textContent = p.current_weight != null ? f1(p.current_weight) : '—';
-    $('w-goal').textContent = f0(T.goal);
+    const g = data.goal;
+    if (!g) { $('quest-title').textContent = 'No goal yet. Tell Claude what you’re going for.'; return; }
+    const p = g.progress, u = goalUnit(g);
+    const fmtV = (v) => (v == null ? '—' : u === '%' ? `${f1(v)}%` : f1(v));
+    document.title = g.reward ? `Operation ${g.reward}` : g.name;
+    $('hud-name').replaceChildren('OPERATION ', el('b', {}, (g.reward || g.name).toUpperCase()));
+    $('quest-name').textContent = `Main quest · ${g.name}${g.status === 'planned' ? ' (starts ' + fmtShort(utc(g.start_date)) + ')' : ''}`;
+    const verb = p.direction === 'up' ? 'Gain' : g.metric === 'body_fat' ? 'Cut' : 'Drop';
+    const amount = p.start != null && g.target_value != null ? `${f1(Math.abs(g.target_value - p.start)).replace(/\.0$/, '')} ${u === '%' ? 'points of body fat' : 'lb'}` : null;
+    const title = $('quest-title');
+    title.replaceChildren(amount ? `${verb} ${amount} by ${g.deadline_label || fmtShort(utc(g.end_date))}.` : `${g.name}.`, el('br'),
+      el('span', {class: 'grad'}, g.reward ? (p.reached ? `${g.reward} unlocked.` : `Earn the ${g.reward}.`) : 'Make it count.'));
+    countTo($('days-left'), p.days_left);
+    $('countdown-label').replaceChildren(`day${p.days_left === 1 ? '' : 's'} until`, el('br'), g.deadline_label || fmtShort(utc(g.end_date)));
+    $('w-start').textContent = fmtV(p.start);
+    $('w-now').textContent = fmtV(p.current);
+    $('w-goal').textContent = g.target_value != null ? (u === '%' ? `${f1(g.target_value)}%` : f0(g.target_value)) : '—';
     const pace = $('pace');
     pace.replaceChildren();
-    if (p.start_weight == null) pace.append('Log a weigh-in to start the clock.');
+    if (p.start == null) pace.append(g.metric === 'body_fat' ? 'Log a body fat reading to start the clock.' : 'Log a weigh-in to start the clock.');
+    else if (p.reached) pace.append(el('b', {style: `color:${C.good}`}, 'Target hit.'), ` ${g.reward ? `Go get the ${g.reward}.` : 'Nice work.'}`);
     else {
-      pace.append(el('b', {}, f1(p.lost_lb)), ` of ${f0(p.start_weight - T.goal)} lb down, `, el('b', {}, f1(p.to_go_lb)), ' to go. ');
-      if (p.needed_lb_per_week != null && p.to_go_lb > 0) pace.append('Pace needed: ', el('b', {}, `${f1(p.needed_lb_per_week)} lb/week`), '. ');
-      if (p.trend?.projected_goal_date) {
-        const ahead = p.trend.projected_goal_date <= T.goal_date;
-        pace.append('At your current trend you hit goal on ', el('b', {style: `color:${ahead ? C.good : C.bad}`}, fmtShort(utc(p.trend.projected_goal_date))), ahead ? '. Ahead of schedule.' : '. Push a little harder.');
-      } else if (p.to_go_lb > 0) pace.append('A few more weigh-ins and I’ll project your finish date.');
+      const moved = Math.abs(p.current - p.start) * (Math.sign(p.current - p.start) === (p.direction === 'up' ? 1 : -1) ? 1 : -1);
+      pace.append(el('b', {}, f1(Math.max(0, moved))), ` of ${f1(Math.abs(p.target - p.start))} ${u} done, `, el('b', {}, f1(p.to_go)), ' to go. ');
+      if (p.needed_per_week != null) pace.append('Pace needed: ', el('b', {}, `${f1(p.needed_per_week)} ${u}/week`), '. ');
+      if (p.trend?.projected_date) {
+        const ahead = p.trend.projected_date <= g.end_date;
+        pace.append('At your current trend you hit it on ', el('b', {style: `color:${ahead ? C.good : C.bad}`}, fmtShort(utc(p.trend.projected_date))), ahead ? '. Ahead of schedule.' : '. Push a little harder.');
+      } else pace.append('A few more readings and I’ll project your finish date.');
     }
-    drawIpad($('ipad'), p.pct || 0);
+    drawReward($('ipad'), g);
   }
 
-  function drawIpad(node, pct) {
+  function drawReward(node, g) {
+    const p = g.progress, pct = p.pct || 0;
     const W = 300, H = 400, bz = 16, sw = W - 2 * bz, sh = H - 2 * bz;
     const svg = d3.create('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('width', '100%');
     const defs = svg.append('defs');
-    const g = defs.append('linearGradient').attr('id', 'ipadfill').attr('x1', 0).attr('y1', 1).attr('x2', 0.4).attr('y2', 0);
-    [['0', '#ff6b3d'], ['.5', '#ff3d8b'], ['1', '#a855f7']].forEach(([o, c]) => g.append('stop').attr('offset', o).attr('stop-color', c));
+    const gr = defs.append('linearGradient').attr('id', 'ipadfill').attr('x1', 0).attr('y1', 1).attr('x2', 0.4).attr('y2', 0);
+    [['0', '#ff6b3d'], ['.5', '#ff3d8b'], ['1', '#a855f7']].forEach(([o, c]) => gr.append('stop').attr('offset', o).attr('stop-color', c));
     defs.append('clipPath').attr('id', 'ipadclip').append('rect').attr('x', bz).attr('y', bz).attr('width', sw).attr('height', sh).attr('rx', 14);
-    const glow = defs.append('filter').attr('id', 'glow').attr('x', '-30%').attr('y', '-30%').attr('width', '160%').attr('height', '160%');
-    glow.append('feGaussianBlur').attr('stdDeviation', 18);
+    defs.append('filter').attr('id', 'glow').attr('x', '-30%').attr('y', '-30%').attr('width', '160%').attr('height', '160%').append('feGaussianBlur').attr('stdDeviation', 18);
     svg.append('rect').attr('x', 20).attr('y', 30).attr('width', W - 40).attr('height', H - 50).attr('rx', 30).attr('fill', '#ff3d8b').attr('opacity', 0.25 + 0.35 * pct).attr('filter', 'url(#glow)');
     svg.append('rect').attr('width', W).attr('height', H).attr('rx', 30).attr('fill', '#22222e').attr('stroke', '#3a3a4e').attr('stroke-width', 2);
     svg.append('rect').attr('x', bz).attr('y', bz).attr('width', sw).attr('height', sh).attr('rx', 14).attr('fill', '#07070b');
-    const fill = svg.append('g').attr('clip-path', 'url(#ipadclip)');
     const h = sh * pct;
-    const r = fill.append('rect').attr('x', bz).attr('width', sw).attr('fill', 'url(#ipadfill)');
+    const r = svg.append('g').attr('clip-path', 'url(#ipadclip)').append('rect').attr('x', bz).attr('width', sw).attr('fill', 'url(#ipadfill)');
     if (reduced || !firstRender) r.attr('y', bz + sh - h).attr('height', h);
     else r.attr('y', bz + sh).attr('height', 0).transition().delay(300).duration(1400).ease(d3.easeCubicOut).attr('y', bz + sh - h).attr('height', h);
-    const lose = Math.max(1, Math.round(data.stats.progress?.start_weight ? data.stats.progress.start_weight - data.targets.goal : 4));
-    for (let i = 1; i < lose; i++) {
-      const y = bz + sh - (sh * i) / lose;
+    // One tick per whole unit of the goal (per pound, or per point of body fat), up to 8.
+    const span = p.start != null && p.target != null ? Math.abs(p.target - p.start) : 4;
+    const steps = Math.max(1, Math.min(8, Math.round(span)));
+    const u = goalUnit(g);
+    for (let i = 1; i < steps; i++) {
+      const y = bz + sh - (sh * i) / steps;
       svg.append('line').attr('x1', bz + 12).attr('x2', bz + 30).attr('y1', y).attr('y2', y).attr('stroke', '#ffffff').attr('opacity', 0.25);
-      svg.append('text').attr('x', bz + 36).attr('y', y + 4).text(`${i} lb`).attr('fill', '#ffffff').attr('opacity', 0.45).attr('font-size', 12).attr('font-family', 'Inter');
+      svg.append('text').attr('x', bz + 36).attr('y', y + 4).text(`${f1((span * i) / steps).replace(/\.0$/, '')} ${u}`).attr('fill', '#ffffff').attr('opacity', 0.45).attr('font-size', 12).attr('font-family', 'Inter');
     }
     svg.append('circle').attr('cx', W / 2).attr('cy', 8).attr('r', 2.5).attr('fill', '#55556a');
     const done = pct >= 1;
-    // Sit the label between the top two pound lines so it never collides with them.
-    const ly = bz + sh * (lose >= 3 ? 1.5 / lose : 0.42);
+    const ly = bz + sh * (steps >= 3 ? 1.5 / steps : 0.42);
+    svg.append('text').attr('x', W / 2).attr('y', ly - 52).attr('text-anchor', 'middle').text(g.reward_icon || '🎁').attr('font-size', 34);
     svg.append('text').attr('x', W / 2).attr('y', ly + 8).attr('text-anchor', 'middle').text(done ? '🔓' : `${Math.round(pct * 100)}%`)
       .attr('font-family', 'Unbounded').attr('font-weight', 800).attr('font-size', done ? 72 : 58).attr('fill', '#fff');
-    svg.append('text').attr('x', W / 2).attr('y', ly + 34).attr('text-anchor', 'middle').text(done ? 'GO BUY IT' : 'UNLOCKED')
+    svg.append('text').attr('x', W / 2).attr('y', ly + 34).attr('text-anchor', 'middle').text(done ? 'GO GET IT' : 'UNLOCKED')
       .attr('font-family', 'Unbounded').attr('font-size', 13).attr('letter-spacing', '.2em').attr('fill', '#fff').attr('opacity', 0.75);
+    if (g.reward) svg.append('text').attr('x', W / 2).attr('y', H - bz - 16).attr('text-anchor', 'middle').text(g.reward.toUpperCase())
+      .attr('font-family', 'Unbounded').attr('font-size', 11).attr('letter-spacing', '.18em').attr('fill', '#fff').attr('opacity', pct > 0.08 ? 0.9 : 0.4);
     node.replaceChildren(svg.node());
   }
 
   // ----- day view -----
+  const lastDay = () => d3.max([data.today, ...data.goals.filter((g) => g.status !== 'abandoned').map((g) => g.end_date)]);
   function dayRow(date) { return data.stats.days.find((d) => d.date === date); }
   function rawDay(date) { return data.days.find((d) => d.date === date) || {}; }
 
   function select(date, scroll) {
     selected = date;
     history.replaceState(null, '', date === data.today ? location.pathname : `#${date}`);
+    if (date.slice(0, 7) !== calMonth) calMonth = date.slice(0, 7);
     renderDay(); renderCalendar();
     if (scroll) $('day').scrollIntoView({behavior: reduced ? 'auto' : 'smooth', block: 'start'});
   }
 
   function renderDay() {
-    const T = data.targets, s = dayRow(selected), raw = rawDay(selected);
+    const s = dayRow(selected), raw = rawDay(selected), T = {...data.targets, ...(s?.targets || {})};
     const first = data.stats.days[0]?.date || data.today;
-    const isToday = selected === data.today, isFuture = selected > data.today, isBoss = selected === T.goal_date;
+    const isToday = selected === data.today, isFuture = selected > data.today, isBoss = isBossDay(selected);
     $('day-eyebrow').textContent = isBoss ? 'Boss fight' : isToday ? 'Today' : isFuture ? 'Coming up' : `${Math.round((Date.parse(data.today) - Date.parse(selected)) / 864e5)} days ago`;
     $('day-date').textContent = fmtLong(utc(selected));
     $('prev-day').disabled = selected <= first;
-    $('next-day').disabled = selected >= T.goal_date;
+    $('next-day').disabled = selected >= lastDay();
     $('go-today').hidden = isToday;
 
     const foods = data.foods.filter((f) => f.date === selected);
@@ -251,6 +274,7 @@
       {icon: '💧', name: `Drink ${f0(T.water)} oz`, v: water, t: T.water, val: `${f0(water)} / ${f0(T.water)} oz`, done: water >= T.water, xp: 50, color: C.water},
       {icon: '😴', name: `Sleep ${f1(T.sleep)} h`, v: sleep, t: T.sleep, val: sleep ? `${hm(sleep)}` : 'not logged', done: sleep >= T.sleep, xp: 50, color: C.sleep},
       {icon: '⚖️', name: 'Weigh in', bonus: true, v: raw.weight_lb != null ? 1 : 0, t: 1, val: raw.weight_lb != null ? `${f1(raw.weight_lb)} lb` : 'after your workout', done: raw.weight_lb != null, xp: 25, color: C.move},
+      {icon: '🏋️', name: 'Lift', bonus: true, v: raw.lift || 0, t: 1, val: raw.lift ? `${raw.lift} session${raw.lift > 1 ? 's' : ''}${raw.lift_min ? ` · ${f0(raw.lift_min)} min` : ''}` : 'any strength work', done: (raw.lift || 0) > 0, xp: 30, color: '#fb923c'},
       {icon: '🧘', name: 'Stretch or yoga', bonus: true, v: raw.stretch || 0, t: 1, val: raw.stretch ? `${raw.stretch} session${raw.stretch > 1 ? 's' : ''}${raw.stretch_min ? ` · ${f0(raw.stretch_min)} min` : ''}` : 'even 10 minutes', done: (raw.stretch || 0) > 0, xp: 20, color: '#f472b6'},
       {icon: '💊', name: 'Take your multi', bonus: true, v: foods.some((f) => f.meal === 'supplement') ? 1 : 0, t: 1, val: foods.some((f) => f.meal === 'supplement') ? 'taken' : 'not yet', done: foods.some((f) => f.meal === 'supplement'), xp: 10, color: '#34d399'},
       {icon: '👟', name: 'Move', bonus: true, v: raw.miles || 0, t: 2, val: raw.miles ? `${f1(raw.miles)} mi · ${f0(raw.exercise_cal || 0)} cal` : 'any run counts', done: (raw.miles || 0) > 0, xp: 20, color: C.move},
@@ -272,8 +296,8 @@
     $('fuel-total').textContent = foods.length ? `${foods.length} ${foods.length === 1 ? 'item' : 'items'} · ${f0(calories)} cal · ${f0(protein)} g protein` : '';
     const fuel = $('fuel');
     if (!foods.length && !water) {
-      fuel.replaceChildren(el('div', {class: 'empty'}, el('big', {}, isBoss ? '🦃' : isFuture ? '🗓️' : '🍽️'),
-        isBoss ? 'Thanksgiving. Final weigh-in. Then the iPad.' : isFuture ? 'This day hasn’t happened yet.' : 'Nothing logged. Tell Claude what you ate.'));
+      fuel.replaceChildren(el('div', {class: 'empty'}, el('big', {}, isBoss ? (data.goals.find((x) => x.end_date === selected)?.reward_icon || '🏁') : isFuture ? '🗓️' : '🍽️'),
+        isBoss ? (() => { const g = data.goals.find((x) => x.end_date === selected); return `${g.deadline_label || 'Deadline'}. Final ${g.metric === 'body_fat' ? 'reading' : 'weigh-in'}.${g.reward ? ` Then the ${g.reward}.` : ''}`; })() : isFuture ? 'This day hasn’t happened yet.' : 'Nothing logged. Tell Claude what you ate.'));
     } else {
       const maxCal = d3.max(foods, (f) => f.calories) || 1;
       const tracked = d3.sum(foods, (f) => f.water_oz || 0), untracked = Math.max(0, water - tracked);
@@ -295,6 +319,8 @@
     }
     const extras = [];
     if (raw.exercise || raw.miles) extras.push(el('div', {class: 'extra'}, el('span', {class: 'lbl'}, '👟 Workout'), el('p', {}, raw.exercise || `${f1(raw.miles)} mi`, raw.exercise_cal ? ` · ${f0(raw.exercise_cal)} cal` : '')));
+    if (raw.lift) extras.push(el('div', {class: 'extra'}, el('span', {class: 'lbl'}, '🏋️ Lifting'), el('p', {}, `${raw.lift} session${raw.lift > 1 ? 's' : ''}`, raw.lift_min ? ` · ${f0(raw.lift_min)} min` : '')));
+    if (raw.body_fat != null) extras.push(el('div', {class: 'extra'}, el('span', {class: 'lbl'}, '📐 Body fat'), el('p', {}, `${f1(raw.body_fat)}%`)));
     if (raw.stretch) extras.push(el('div', {class: 'extra'}, el('span', {class: 'lbl'}, '🧘 Stretch / yoga'), el('p', {}, `${raw.stretch} session${raw.stretch > 1 ? 's' : ''}`, raw.stretch_min ? ` · ${f0(raw.stretch_min)} min` : '')));
     if (raw.weight_lb != null) extras.push(el('div', {class: 'extra'}, el('span', {class: 'lbl'}, '⚖️ Weigh-in'), el('p', {}, `${f1(raw.weight_lb)} lb`)));
     if (raw.sleep_hr != null) extras.push(el('div', {class: 'extra'}, el('span', {class: 'lbl'}, '😴 Slept'), el('p', {}, hm(raw.sleep_hr))));
@@ -306,7 +332,7 @@
   function renderStreaks() {
     const s = data.stats.streaks || {}, b = data.stats.best_streaks || {}, w = data.stats.last7 || {};
     const defs = [['logging', '🔥', 'days logging'], ['budget', '🎯', 'under budget'], ['protein', '💪', 'protein days'], ['water', '💧', 'water days'],
-      ['sleep', '😴', 'good nights'], ['run', '👟', 'run days'], ['stretch', '🧘', 'stretch days'], ['vitamin', '💊', 'vitamin days'], ['weigh_in', '⚖️', 'weigh-ins']];
+      ['sleep', '😴', 'good nights'], ['run', '👟', 'run days'], ['lift', '🏋️', 'lift days'], ['stretch', '🧘', 'stretch days'], ['vitamin', '💊', 'vitamin days'], ['weigh_in', '⚖️', 'weigh-ins']];
     $('streak-grid').replaceChildren(...defs.map(([k, icon, lbl]) => {
       const n = s[k] || 0;
       const num = el('span', {class: 'stat-num', id: `st-${k}`}, '0');
@@ -327,6 +353,7 @@
     $('habit-range').textContent = `${fmtShort(utc(dates[0]))} – ${fmtShort(utc(dates[6]))}`;
     const habits = [
       ['👟', 'Run', (d) => (d.miles || 0) > 0, C.move],
+      ['🏋️', 'Lift', (d) => (d.lift || 0) > 0, '#fb923c'],
       ['🧘', 'Stretch / yoga', (d) => (d.stretch || 0) > 0, '#f472b6'],
       ['💊', 'Multivitamin', (d) => (d.vitamin || 0) > 0, '#34d399'],
       ['⚖️', 'Weigh-in', (d) => d.weight_lb != null, '#a78bfa'],
@@ -350,26 +377,49 @@
     $('habit-grid').replaceChildren(...kids);
   }
 
-  // ----- calendar -----
+  // ----- calendar: one month at a time -----
+  let calMonth = null;
   function renderCalendar() {
-    const T = data.targets;
-    const first = data.stats.days[0]?.date || data.today;
-    const start = d3.utcSunday.floor(utc(first)), end = d3.utcSaturday.ceil(utc(T.goal_date));
+    const first = data.stats.days[0]?.date || data.today, last = lastDay();
+    if (!calMonth) calMonth = selected.slice(0, 7);
+    const m0 = d3.utcMonth.floor(utc(calMonth + '-01')), mEnd = d3.utcMonth.offset(m0, 1);
+    $('cal-month').textContent = d3.utcFormat('%B %Y')(m0);
+    $('cal-prev').disabled = calMonth <= first.slice(0, 7);
+    $('cal-next').disabled = calMonth >= last.slice(0, 7);
     const byDate = new Map(data.stats.days.map((d) => [d.date, d]));
     const kids = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((w) => el('div', {class: 'wd'}, w));
-    for (let d = start; d <= end; d = d3.utcDay.offset(d, 1)) {
+    for (let d = d3.utcSunday.floor(m0); d < d3.utcSunday.ceil(mEnd); d = d3.utcDay.offset(d, 1)) {
       const iso = d.toISOString().slice(0, 10), s = byDate.get(iso);
-      const out = iso < first || iso > T.goal_date, future = iso > data.today, boss = iso === T.goal_date;
-      const cls = ['tile', out && 'out', future && !boss && 'future', iso === data.today && 'today', iso === selected && 'sel', boss && 'boss', s?.rank && `r-${s.rank}`].filter(Boolean).join(' ');
+      const other = d < m0 || d >= mEnd;
+      const out = iso < first || iso > last || other, future = iso > data.today;
+      const boss = data.goals.find((g) => g.end_date === iso && g.status !== 'abandoned');
+      const cls = ['tile', out && 'out', other && 'other', future && !boss && 'future', iso === data.today && 'today', iso === selected && 'sel', boss && 'boss', s?.rank && `r-${s.rank}`].filter(Boolean).join(' ');
       const dots = el('span', {class: 't-dots'}, ['calories', 'protein', 'water', 'sleep'].map((k, i) => el('i', {style: s?.hit?.[k] ? `background:${[C.cal, C.pro, C.water, C.sleep][i]}` : null})));
-      const tile = el('button', {class: cls, type: 'button', disabled: out || null, 'aria-label': `${fmtLong(d)}${s?.rank ? `, rank ${s.rank}` : ''}`, onclick: () => !out && select(iso, true)},
-        el('span', {class: 't-top'}, el('span', {class: 't-n'}, d3.utcFormat('%-d')(d)),
-          el('span', {class: 't-tags'}, `${(s?.miles || 0) > 0 ? '👟' : ''}${(s?.stretch || 0) > 0 ? '🧘' : ''}${(s?.vitamin || 0) > 0 ? '💊' : ''}${s?.weight_lb != null ? '⚖️' : ''}`)),
-        boss ? el('span', {class: 't-rank'}, '🦃') : el('span', {class: `t-rank${s?.rank ? ` r-${s.rank}` : ''}`}, s?.rank || (future ? '·' : '')),
-        boss ? el('span', {class: 't-boss'}, 'BOSS') : s?.logged ? dots : el('span'));
-      kids.push(tile);
+      const tags = `${(s?.miles || 0) > 0 ? '👟' : ''}${(s?.lift || 0) > 0 ? '🏋️' : ''}${(s?.stretch || 0) > 0 ? '🧘' : ''}${(s?.vitamin || 0) > 0 ? '💊' : ''}${s?.weight_lb != null ? '⚖️' : ''}`;
+      kids.push(el('button', {class: cls, type: 'button', disabled: out || null, 'aria-label': `${fmtLong(d)}${s?.rank ? `, rank ${s.rank}` : ''}`, onclick: () => !out && select(iso, true)},
+        el('span', {class: 't-top'}, el('span', {class: 't-n'}, d3.utcFormat('%-d')(d)), el('span', {class: 't-tags'}, other ? '' : tags)),
+        boss ? el('span', {class: 't-rank'}, boss.reward_icon || '🏁') : el('span', {class: `t-rank${s?.rank ? ` r-${s.rank}` : ''}`}, other ? '' : s?.rank || (future && !out ? '·' : '')),
+        boss ? el('span', {class: 't-boss'}, 'BOSS') : s?.logged && !other ? dots : el('span')));
     }
     $('cal').replaceChildren(...kids);
+  }
+
+  // ----- quest log: every goal -----
+  function renderQuestLog() {
+    const goals = [...data.goals].sort((a, b) => b.start_date.localeCompare(a.start_date));
+    $('questlog-count').textContent = `${goals.filter((g) => g.progress.reached).length} of ${goals.length} won`;
+    $('questlog').replaceChildren(...goals.map((g) => {
+      const p = g.progress, u = goalUnit(g), cur = g.id === data.stats.current_goal_id;
+      const status = p.reached ? 'Won' : g.status === 'completed' ? 'Done' : g.status === 'missed' ? 'Missed' : g.status === 'abandoned' ? 'Dropped' : g.status === 'planned' ? 'Up next' : 'In progress';
+      const result = p.start == null ? 'No readings yet' : p.change == null ? '' : `${p.change > 0 ? '+' : ''}${f1(p.change)} ${u}${p.target != null ? ` · target ${f1(p.target).replace(/\.0$/, '')} ${u}` : ''}`;
+      return el('div', {class: `qlog${cur ? ' cur' : ''}${p.reached ? ' won' : ''}`},
+        el('span', {class: 'ql-icon'}, g.reward_icon || '🎯'),
+        el('div', {class: 'ql-main'},
+          el('div', {class: 'ql-top'}, el('b', {}, g.name), el('span', {class: `ql-status s-${status.replace(' ', '').toLowerCase()}`}, status)),
+          el('div', {class: 'ql-sub'}, `${fmtShort(utc(g.start_date))} – ${fmtShort(utc(g.end_date))}${g.end_date.slice(0, 4) !== g.start_date.slice(0, 4) ? ` ${g.end_date.slice(0, 4)}` : ''}${g.reward ? ` · Reward: ${g.reward}` : ''}`),
+          el('div', {class: 'ql-bar'}, el('span', {style: `width:${Math.round(100 * (p.pct || 0))}%`})),
+          el('div', {class: 'ql-sub'}, result)));
+    }));
   }
 
   // ----- achievements -----
@@ -392,11 +442,24 @@
   }
 
   // ----- charts -----
+  // The current goal's dates; for long goals, the last six weeks plus the next two.
+  function chartRange() {
+    const g = data.goal, first = data.stats.days[0]?.date || data.today;
+    let start = g && g.start_date > first ? g.start_date : first, end = g ? g.end_date : data.today;
+    if (start > data.today) { start = addDays(data.today, -27); end = addDays(data.today, 7); }
+    const span = (Date.parse(end) - Date.parse(start)) / 864e5;
+    if (span > 60) {
+      start = start > addDays(data.today, -41) ? start : addDays(data.today, -41);
+      const cap = addDays(data.today, 14);
+      end = end < cap ? end : cap;
+    }
+    return [start, end];
+  }
+
   function frame(node, rows, {h = 190, yDomain, yFmt = f0}) {
     const W = Math.max(280, node.clientWidth), m = {t: 10, r: 10, b: 24, l: 34};
-    const T = data.targets;
-    const first = rows[0]?.date || data.today;
-    const dates = d3.utcDay.range(d3.utcDay.floor(utc(first)), d3.utcDay.offset(d3.utcDay.floor(utc(T.goal_date)), 1)).map((d) => d.toISOString().slice(0, 10));
+    const [r0, r1] = chartRange();
+    const dates = d3.utcDay.range(d3.utcDay.floor(utc(r0)), d3.utcDay.offset(d3.utcDay.floor(utc(r1)), 1)).map((d) => d.toISOString().slice(0, 10));
     const x = d3.scaleBand(dates, [m.l, W - m.r]).padding(0.25);
     const y = d3.scaleLinear(yDomain, [h - m.b, m.t]).nice();
     const svg = d3.create('svg').attr('viewBox', `0 0 ${W} ${h}`);
@@ -417,11 +480,12 @@
       })
       .on('pointerleave', () => { tip.hidden = true; })
       .on('click', (ev, d) => { if (d <= data.today) select(d, true); });
-    return {svg, x, y, dates, hover, W, h, m};
+    const inRange = (d) => d >= dates[0] && d <= dates.at(-1);
+    return {svg, x, y, dates, hover, W, h, m, inRange};
   }
 
   function barChart(id, field, target, color, unit, fmt = f0) {
-    const node = $(id), rows = data.stats.days.filter((d) => d.logged);
+    const node = $(id), [r0, r1] = chartRange(), rows = data.stats.days.filter((d) => d.logged && d.date >= r0 && d.date <= r1);
     const vals = rows.map((r) => r[field] || 0);
     const {svg, x, y, hover} = frame(node, data.stats.days, {yDomain: [0, Math.max(target * 1.2, d3.max(vals) || 0)]});
     svg.append('g').selectAll('rect').data(rows.filter((r) => r[field])).join('rect').attr('x', (r) => x(r.date)).attr('width', x.bandwidth()).attr('rx', Math.min(5, x.bandwidth() / 2))
@@ -433,29 +497,42 @@
   }
 
   function renderCharts() {
-    const T = data.targets, days = data.stats.days;
-    // weight
+    const T = data.targets, g = data.goal, days = data.stats.days, [r0, r1] = chartRange();
+    const inR = (d) => d.date >= r0 && d.date <= r1;
+    // goal metric (weight or body fat) vs the straight path from start to target
     {
-      const node = $('c-weight'), pts = days.filter((d) => d.weight_lb != null);
-      const ws = pts.map((d) => d.weight_lb);
-      const {svg, x, y, hover} = frame(node, days, {yDomain: [Math.min(T.goal, ...ws) - 1, Math.max(T.goal, ...ws, T.goal + 4) + 0.5], yFmt: f0});
+      const field = g?.metric === 'body_fat' ? 'body_fat' : 'weight_lb', u = goalUnit(g);
+      $('c-weight-title').textContent = `${g?.metric === 'body_fat' ? 'Body fat' : 'Weight'} vs goal path`;
+      const node = $('c-weight'), pts = days.filter((d) => d[field] != null && inR(d));
+      const p = g?.progress || {};
+      const vals = [...pts.map((d) => d[field]), ...(g?.target_value != null ? [g.target_value] : []), ...(p.start != null ? [p.start] : [])];
+      const lo = d3.min(vals) ?? 0, hi = d3.max(vals) ?? 1;
+      const {svg, x, y, hover, dates} = frame(node, days, {yDomain: [lo - 1, hi + 1], yFmt: f0});
       const cx = (d) => x(d) + x.bandwidth() / 2;
+      if (g && p.start != null && g.target_value != null) {
+        // The planned path, clipped to the visible dates.
+        const t0 = Date.parse(g.start_date), t1 = Date.parse(g.end_date);
+        const at = (d) => p.start + (g.target_value - p.start) * Math.max(0, Math.min(1, (Date.parse(d) - t0) / (t1 - t0 || 1)));
+        const a = dates[0] > g.start_date ? dates[0] : g.start_date, b = dates.at(-1) < g.end_date ? dates.at(-1) : g.end_date;
+        if (a <= b && x(a) != null && x(b) != null) svg.append('line').attr('x1', cx(a)).attr('x2', cx(b)).attr('y1', y(at(a))).attr('y2', y(at(b))).attr('stroke', '#fff').attr('stroke-opacity', 0.45).attr('stroke-dasharray', '4 4');
+        if (x(g.end_date) != null) {
+          svg.append('circle').attr('cx', cx(g.end_date)).attr('cy', y(g.target_value)).attr('r', 6).attr('fill', 'none').attr('stroke', '#ff3d8b').attr('stroke-width', 2.5);
+          svg.append('text').attr('x', cx(g.end_date)).attr('y', y(g.target_value) - 10).attr('text-anchor', 'end').text(`${g.reward_icon || '🏁'} goal`).attr('fill', '#fff');
+        }
+      }
       if (pts.length) {
-        svg.append('line').attr('x1', cx(pts[0].date)).attr('x2', cx(T.goal_date)).attr('y1', y(pts[0].weight_lb)).attr('y2', y(T.goal)).attr('stroke', '#fff').attr('stroke-opacity', 0.45).attr('stroke-dasharray', '4 4');
         const grad = svg.append('defs').append('linearGradient').attr('id', 'wg').attr('x1', 0).attr('y1', 0).attr('x2', 0).attr('y2', 1);
         grad.append('stop').attr('offset', 0).attr('stop-color', C.pro).attr('stop-opacity', 0.35); grad.append('stop').attr('offset', 1).attr('stop-color', C.pro).attr('stop-opacity', 0);
-        svg.append('path').datum(pts).attr('d', d3.area((d) => cx(d.date), y.range()[0], (d) => y(d.weight_lb))).attr('fill', 'url(#wg)');
-        svg.append('path').datum(pts).attr('d', d3.line((d) => cx(d.date), (d) => y(d.weight_lb))).attr('fill', 'none').attr('stroke', C.pro).attr('stroke-width', 2.5).attr('stroke-linejoin', 'round').attr('stroke-linecap', 'round');
-        svg.append('g').selectAll('circle').data(pts).join('circle').attr('cx', (d) => cx(d.date)).attr('cy', (d) => y(d.weight_lb)).attr('r', 4.5).attr('fill', C.pro).attr('stroke', '#13131b').attr('stroke-width', 2);
+        svg.append('path').datum(pts).attr('d', d3.area((d) => cx(d.date), y.range()[0], (d) => y(d[field]))).attr('fill', 'url(#wg)');
+        svg.append('path').datum(pts).attr('d', d3.line((d) => cx(d.date), (d) => y(d[field]))).attr('fill', 'none').attr('stroke', C.pro).attr('stroke-width', 2.5).attr('stroke-linejoin', 'round').attr('stroke-linecap', 'round');
+        svg.append('g').selectAll('circle').data(pts).join('circle').attr('cx', (d) => cx(d.date)).attr('cy', (d) => y(d[field])).attr('r', 4.5).attr('fill', C.pro).attr('stroke', '#13131b').attr('stroke-width', 2);
       }
-      svg.append('text').attr('x', cx(T.goal_date)).attr('y', y(T.goal) - 10).attr('text-anchor', 'end').text('🦃 goal').attr('fill', '#fff');
-      svg.append('circle').attr('cx', cx(T.goal_date)).attr('cy', y(T.goal)).attr('r', 6).attr('fill', 'none').attr('stroke', '#ff3d8b').attr('stroke-width', 2.5);
       const by = new Map(pts.map((d) => [d.date, d]));
-      hover((d) => [by.get(d) ? `${f1(by.get(d).weight_lb)} lb` : 'No weigh-in']);
+      hover((d) => [by.get(d) ? `${f1(by.get(d)[field])} ${u}` : 'No reading']);
     }
     // energy
     {
-      const node = $('c-energy'), rows = days.filter((d) => d.logged);
+      const node = $('c-energy'), rows = days.filter((d) => d.logged && inR(d));
       const maxIn = d3.max(rows, (r) => r.calories) || 0, maxOut = d3.max(rows, (r) => r.exercise_cal || 0) || 0;
       const {svg, x, y, hover} = frame(node, days, {yDomain: [-Math.max(300, maxOut * 1.2), Math.max(T.cal * 1.2, maxIn)]});
       const rx = Math.min(5, x.bandwidth() / 2);
@@ -470,11 +547,11 @@
     barChart('c-protein', 'protein_g', T.protein, C.pro, 'g');
     barChart('c-water', 'water_oz', T.water, C.water, 'oz');
     barChart('c-sleep', 'sleep_hr', T.sleep, C.sleep, 'h', f1);
-    // miles
+    // miles, as a running total within the window
     {
       const node = $('c-miles');
       let cum = 0;
-      const pts = days.filter((d) => d.date <= data.today).map((d) => ({date: d.date, day: d.miles || 0, v: (cum += d.miles || 0)}));
+      const pts = days.filter((d) => d.date <= data.today && inR(d)).map((d) => ({date: d.date, day: d.miles || 0, v: (cum += d.miles || 0)}));
       const {svg, x, y, hover} = frame(node, days, {yDomain: [0, Math.max(10, cum * 1.25)]});
       const cx = (d) => x(d) + x.bandwidth() / 2;
       svg.append('g').selectAll('rect').data(pts.filter((p) => p.day)).join('rect').attr('x', (p) => x(p.date)).attr('width', x.bandwidth()).attr('rx', Math.min(5, x.bandwidth() / 2))
@@ -483,7 +560,8 @@
         svg.append('path').datum(pts).attr('d', d3.line((p) => cx(p.date), (p) => y(p.v))).attr('fill', 'none').attr('stroke', C.move).attr('stroke-width', 2.5).attr('stroke-linejoin', 'round');
         const lp = pts.at(-1);
         svg.append('circle').attr('cx', cx(lp.date)).attr('cy', y(lp.v)).attr('r', 5).attr('fill', C.move).attr('filter', `drop-shadow(0 0 6px ${C.move})`);
-        svg.append('text').attr('x', cx(lp.date) + 10).attr('y', y(lp.v) + 4).text(`${f1(lp.v)} mi`).attr('fill', '#fff').attr('font-weight', 700);
+        const t = svg.append('text').attr('x', cx(lp.date) + 10).attr('y', y(lp.v) + 4).text(`${f1(lp.v)} mi`).attr('fill', '#fff').attr('font-weight', 700);
+        if (cx(lp.date) + 10 + t.node().getComputedTextLength() > x.range()[1]) t.attr('x', cx(lp.date) - 10).attr('text-anchor', 'end');
       }
       const by = new Map(pts.map((p) => [p.date, p]));
       hover((d) => { const p = by.get(d); return p ? [`${f1(p.day)} mi that day`, `${f1(p.v)} mi total`] : ['—']; });
@@ -491,6 +569,9 @@
   }
 
   // ---------- wiring ----------
+  const shiftMonth = (n) => { calMonth = d3.utcMonth.offset(d3.utcMonth.floor(utc(calMonth + '-01')), n).toISOString().slice(0, 7); renderCalendar(); };
+  $('cal-prev').addEventListener('click', () => shiftMonth(-1));
+  $('cal-next').addEventListener('click', () => shiftMonth(1));
   $('prev-day').addEventListener('click', () => select(addDays(selected, -1)));
   $('next-day').addEventListener('click', () => select(addDays(selected, 1)));
   $('go-today').addEventListener('click', () => select(data.today));
