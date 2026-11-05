@@ -10,4 +10,4 @@ Hosted on Cloudflare Pages with a D1 database (binding `DB`). No build step; the
 - `functions/mcp/[token].js` – remote MCP server at `/mcp/<token>` (Streamable HTTP). Tools: `log_food`, `edit_food`, `delete_food`, `update_day`, `get_day`, `get_history`.
 - `lib/store.js` – schema, targets and the logic behind the tools.
 
-The token is secret: anyone with the MCP URL can write to the log. Only its SHA-256 hash is stored.
+The token is secret: anyone with the MCP URL can write to the log. It is either the `MCP_TOKEN` secret set in the Cloudflare project (Settings → Variables and secrets), or the one set once through `/api/setup`, of which only a SHA-256 hash is stored.

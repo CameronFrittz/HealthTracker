@@ -91,7 +91,7 @@ export async function onRequest({request, env, params}) {
   if (request.method === 'DELETE') return new Response(null, {status: 204});
   if (request.method !== 'POST') return new Response(null, {status: 405});
   await ensureSchema(env.DB);
-  if (!(await checkToken(env.DB, params.token))) return Response.json(rpcError(null, -32001, 'Unauthorized'), {status: 401});
+  if (!(await checkToken(env.DB, params.token, env.MCP_TOKEN))) return Response.json(rpcError(null, -32001, 'Unauthorized'), {status: 401});
   let body;
   try { body = await request.json(); } catch { return Response.json(rpcError(null, -32700, 'Parse error'), {status: 400}); }
   const msgs = Array.isArray(body) ? body : [body];
