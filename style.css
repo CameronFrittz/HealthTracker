@@ -87,6 +87,27 @@ h3 { font-size: 1rem; font-weight: 600; }
 .day-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 14px; }
 @media (max-width: 860px) { .day-grid { grid-template-columns: 1fr; } }
 
+.week-card { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.4fr) auto; gap: 18px 24px; align-items: center;
+  background: radial-gradient(80% 140% at 0% 0%, rgba(192, 132, 252, .16), transparent 60%), linear-gradient(180deg, var(--panel2), var(--panel)); }
+.week-card.done { border-color: rgba(74, 222, 128, .5); background: radial-gradient(80% 140% at 0% 0%, rgba(74, 222, 128, .16), transparent 60%), linear-gradient(180deg, var(--panel2), var(--panel)); }
+@media (max-width: 860px) { .week-card { grid-template-columns: 1fr; } }
+.wk-count { display: flex; align-items: baseline; gap: 8px; margin-top: 8px; }
+.wk-count b { font-family: var(--display); font-size: 2.6rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.wk-count span { color: var(--muted); }
+.wk-check { color: var(--good) !important; font-weight: 800; font-size: 1.4rem; }
+.wk-msg { margin: 6px 0 0; font-size: .86rem; color: #d9d6e3; line-height: 1.4; }
+.wk-pips { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.pip { display: grid; justify-items: center; gap: 6px; }
+.pip-dot { width: 100%; max-width: 46px; aspect-ratio: 1; border-radius: 14px; display: grid; place-items: center; font-size: 1.1rem; border: 1px solid var(--line2); background: rgba(255, 255, 255, .02); }
+.pip.on .pip-dot { background: linear-gradient(135deg, rgba(192, 132, 252, .45), rgba(255, 61, 139, .35)); border-color: transparent; box-shadow: 0 0 16px rgba(192, 132, 252, .35); }
+.pip.today .pip-dot { outline: 2px solid var(--cal); outline-offset: 2px; }
+.pip.future .pip-dot { border-style: dashed; opacity: .5; }
+.pip-day { font-size: .66rem; color: var(--muted); letter-spacing: .06em; }
+.wk-bonus { display: grid; justify-items: end; text-align: right; gap: 2px; }
+.wk-bonus b { font-family: var(--display); font-size: 1.8rem; color: var(--good); font-variant-numeric: tabular-nums; }
+@media (max-width: 860px) { .wk-bonus { justify-items: start; text-align: left; } }
+.splurge { margin: 12px 0 0; font-size: .8rem; color: var(--muted); }
+.splurge.on { color: var(--good); font-weight: 600; }
 .rank-card { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto 1fr; gap: 18px; align-items: center; align-content: space-around; }
 .rank { width: 96px; height: 96px; border-radius: 24px; display: grid; place-items: center; position: relative; background: var(--line); }
 .rank::before { content: ""; position: absolute; inset: 3px; border-radius: 21px; background: var(--panel); }

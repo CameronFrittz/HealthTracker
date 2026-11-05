@@ -23,6 +23,7 @@ const GOAL_PROPS = {
   target_value: {type: 'number', description: 'Target weight (lb) or body fat (%)'},
   start_value: {type: 'number', description: 'Starting value; defaults to the first reading in the goal\'s dates'},
   daily_calories: {type: 'number'}, eatback_pct: {type: 'number'}, protein_g: {type: 'number'}, water_oz: {type: 'number'}, sleep_hr: {type: 'number'},
+  workouts_per_week: {type: 'integer', description: 'Minimum workouts a week (runs, lifting, any logged exercise); default 3'},
   notes: {type: 'string'},
 };
 
@@ -93,6 +94,8 @@ async function instructions(db) {
   const quest = g ? `Current goal: "${g.name}", ${g.target_value} ${unit} by ${g.end_date}${g.reward ? `, which earns him ${g.reward}` : ''}. ` : 'No goal is set. ';
   return `CamQuest, Cameron's health tracker, live at https://healthtracker-a6k.pages.dev. ${quest}` +
     `Daily targets: ${T.cal} cal plus ${Math.round(T.eatback * 100)}% of exercise calories, ${T.protein} g protein, ${T.water} oz water, ${T.sleep} h sleep. ` +
+    `Weekly quest: at least ${T.workouts || 3} workouts Monday to Sunday (runs, lifting or any exercise with calories burned; stretching alone does not count). ` +
+    `More is great: each workout raises that day's calorie budget, so always log exercise_cal for workouts (estimate about 100 cal per mile run, about 200 for an hour of lifting). ` +
     `Whenever he says what he ate, drank, ran, lifted, stretched or did yoga, slept or weighed, log it right away (estimate calories and protein if needed, and set the meal). ` +
     `Log drinks as foods with water_oz so they show in the fuel log; use update_day add_water_oz only for water he can't itemise. ` +
     `He drinks from a 24 oz Owala bottle: "an Owala" means log "Owala (water)", 0 cal, 24 oz, meal drink. A cup of coffee is 8 oz; a can is 12 oz. ` +

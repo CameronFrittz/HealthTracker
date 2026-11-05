@@ -263,7 +263,9 @@
       .attr('font-family', 'Unbounded').attr('font-weight', 700).attr('font-size', 22).attr('fill', left < 0 ? C.bad : '#fff');
     svg.append('text').attr('x', cx).attr('y', cx + 20).attr('text-anchor', 'middle').text(left < 0 ? 'CAL OVER' : 'CAL LEFT')
       .attr('font-size', 8.5).attr('letter-spacing', '.12em').attr('fill', C.muted).attr('font-family', 'Inter').attr('font-weight', 700);
-    const legend = el('ul', {class: 'ring-legend'}, rings.map((r) => el('li', {}, el('i', {style: `background:${r.c}`}), el('span', {}, r.name), el('span', {}, el('b', {}, r.txt), ' ', el('span', {class: 'of'}, r.of)))));
+    const bonus = budget - T.cal;
+    const legend = el('div', {}, el('ul', {class: 'ring-legend'}, rings.map((r) => el('li', {}, el('i', {style: `background:${r.c}`}), el('span', {}, r.name), el('span', {}, el('b', {}, r.txt), ' ', el('span', {class: 'of'}, r.of))))),
+      el('p', {class: `splurge${bonus ? ' on' : ''}`}, bonus ? `🔥 +${f0(bonus)} cal earned from today’s workout` : isFuture ? 'Work out to earn bonus calories.' : 'No workout yet. Every one raises today’s budget.'));
     $('rings').replaceChildren(svg.node(), legend);
 
     // quests
@@ -325,19 +327,49 @@
     if (raw.sleep_hr != null) extras.push(el('div', {class: 'extra'}, el('span', {class: 'lbl'}, '😴 Slept'), el('p', {}, hm(raw.sleep_hr))));
     if (raw.note) extras.push(el('div', {class: 'extra note'}, el('span', {class: 'lbl'}, '📝 Note'), el('p', {}, raw.note)));
     $('extras').replaceChildren(...extras);
+    renderWeek(s?.week || weekStart(selected));
+  }
+
+  // ----- weekly workout quest -----
+  function weekStart(iso) { const d = utc(iso); return addDays(iso, -((d.getUTCDay() + 6) % 7)); }
+  function renderWeek(ws) {
+    const w = data.stats.weeks.find((x) => x.week_start === ws) || {week_start: ws, workouts: 0, target: data.targets.workouts || 3, hit: false, bonus_cal: 0, days: []};
+    const byDate = new Map(data.stats.days.map((d) => [d.date, d]));
+    const dates = d3.range(7).map((i) => addDays(ws, i));
+    const isCurrent = dates.includes(data.today), over = Math.max(0, w.workouts - w.target), left = Math.max(0, w.target - w.workouts);
+    const pips = dates.map((d) => {
+      const r = byDate.get(d), on = r?.workout;
+      const icon = on ? ((r.lift || 0) > 0 ? '🏋️' : (r.miles || 0) > 0 ? '👟' : '🔥') : '';
+      return el('span', {class: `pip${on ? ' on' : ''}${d === data.today ? ' today' : ''}${d > data.today ? ' future' : ''}`, title: fmtLong(utc(d))},
+        el('span', {class: 'pip-dot'}, icon), el('span', {class: 'pip-day'}, fmtDow(utc(d)).slice(0, 2)));
+    });
+    const msg = w.hit
+      ? (over ? `Quest complete, plus ${over} bonus workout${over > 1 ? 's' : ''}. +${f0(150 + 50 * over)} XP this week.` : 'Quest complete. Every extra workout is +50 XP and more calories.')
+      : isCurrent ? `${left} more to complete it (+150 XP). Every workout after that is +50 XP.` : dates[6] < data.today ? `Missed by ${left}.` : `${w.target} workouts to go.`;
+    $('week-card').className = `card week-card${w.hit ? ' done' : ''}`;
+    $('week-card').replaceChildren(
+      el('div', {class: 'wk-main'},
+        el('p', {class: 'eyebrow', style: 'color:var(--move)'}, `Weekly quest · ${fmtShort(utc(ws))} – ${fmtShort(utc(dates[6]))}`),
+        el('div', {class: 'wk-count'}, el('b', {}, w.workouts), el('span', {}, `/ ${w.target} workouts`), w.hit ? el('span', {class: 'wk-check'}, '✓') : null),
+        el('p', {class: 'wk-msg'}, msg)),
+      el('div', {class: 'wk-pips'}, pips),
+      el('div', {class: 'wk-bonus'}, el('span', {class: 'lbl'}, 'Splurge earned'), el('b', {}, `+${f0(w.bonus_cal)}`), el('span', {class: 'lbl'}, 'bonus calories this week')));
   }
 
   // ----- streaks -----
   function renderStreaks() {
     const s = data.stats.streaks || {}, b = data.stats.best_streaks || {}, w = data.stats.last7 || {};
     const defs = [['logging', '🔥', 'days logging'], ['budget', '🎯', 'under budget'], ['protein', '💪', 'protein days'], ['water', '💧', 'water days'],
+      ['weekly_workouts', '📅', `weeks at ${data.targets.workouts || 3}+ workouts`],
       ['sleep', '😴', 'good nights'], ['run', '👟', 'run days'], ['lift', '🏋️', 'lift days'], ['stretch', '🧘', 'stretch days'], ['vitamin', '💊', 'vitamin days'], ['weigh_in', '⚖️', 'weigh-ins']];
     $('streak-grid').replaceChildren(...defs.map(([k, icon, lbl]) => {
       const n = s[k] || 0;
       const num = el('span', {class: 'stat-num', id: `st-${k}`}, '0');
       const card = el('div', {class: `streak${n >= 2 ? ' hot' : ''}${n === 0 ? ' cold' : ''}`},
         el('div', {class: 's-top'}, el('span', {class: 's-icon'}, icon), el('span', {class: 's-best'}, `best ${b[k] || 0}`)), num, el('div', {class: 's-lbl'}, lbl),
-        el('div', {class: 's-week'}, el('b', {}, w[k] ?? 0), ' of last 7 days'));
+        k === 'weekly_workouts'
+          ? el('div', {class: 's-week'}, el('b', {}, data.stats.this_week?.workouts ?? 0), ` of ${data.stats.this_week?.target ?? 3} this week`)
+          : el('div', {class: 's-week'}, el('b', {}, w[k] ?? 0), ' of last 7 days'));
       countTo(num, n);
       return card;
     }));
