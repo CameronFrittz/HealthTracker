@@ -3,7 +3,7 @@
   const C = {cal: '#ff6b3d', pro: '#5b8cff', water: '#22d3c5', sleep: '#f5c542', move: '#c084fc', good: '#4ade80', bad: '#ff5f6d', line: '#262634', line2: '#33334a', muted: '#9b99a8'};
   const MEAL_ORDER = ['breakfast', 'lunch', 'dinner', 'snack', 'drink', null];
   const MEAL_NAME = {breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snack: 'Snacks', drink: 'Drinks', null: 'Other'};
-  const f0 = d3.format(','), f1 = d3.format(',.1f');
+  const f0 = d3.format(',.0f'), f1 = d3.format(',.1f');
   const utc = (s) => new Date(s + 'T12:00:00Z');
   const fmtLong = d3.utcFormat('%A, %b %-d'), fmtShort = d3.utcFormat('%b %-d'), fmtDow = d3.utcFormat('%a');
   const addDays = (iso, n) => { const d = utc(iso); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
