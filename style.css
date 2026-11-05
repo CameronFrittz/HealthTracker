@@ -54,7 +54,7 @@ h3 { font-size: 1rem; font-weight: 600; }
 .lvl { font-family: var(--display); font-size: .7rem; letter-spacing: .08em; }
 .xpbar { width: clamp(60px, 12vw, 140px); height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; }
 .xpbar span { display: block; height: 100%; width: 0; background: var(--grad); border-radius: 99px; transition: width 1.2s cubic-bezier(.2, .8, .2, 1); box-shadow: 0 0 12px rgba(255, 61, 139, .6); }
-@media (max-width: 560px) { .hud-name { display: none; } .chip-level .chip-sub { display: none; } }
+@media (max-width: 560px) { .hud-name { font-size: .7rem; } .hud-name small, .chip .chip-sub { display: none; } .xpbar { width: 56px; } .hud-stats { gap: 6px; } .chip { padding: 6px 10px; } }
 
 /* Hero */
 .hero { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: clamp(20px, 4vw, 48px); align-items: center; overflow: hidden;
