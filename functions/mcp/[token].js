@@ -91,7 +91,7 @@ async function instructions(db) {
   const {goal: g, targets: T} = await stats(db);
   const unit = g?.metric === 'body_fat' ? '% body fat' : 'lb';
   const quest = g ? `Current goal: "${g.name}", ${g.target_value} ${unit} by ${g.end_date}${g.reward ? `, which earns him ${g.reward}` : ''}. ` : 'No goal is set. ';
-  return `Cameron's health tracker, live at https://healthtracker-a6k.pages.dev. ${quest}` +
+  return `CamQuest, Cameron's health tracker, live at https://healthtracker-a6k.pages.dev. ${quest}` +
     `Daily targets: ${T.cal} cal plus ${Math.round(T.eatback * 100)}% of exercise calories, ${T.protein} g protein, ${T.water} oz water, ${T.sleep} h sleep. ` +
     `Whenever he says what he ate, drank, ran, lifted, stretched or did yoga, slept or weighed, log it right away (estimate calories and protein if needed, and set the meal). ` +
     `Log drinks as foods with water_oz so they show in the fuel log; use update_day add_water_oz only for water he can't itemise. ` +
@@ -113,7 +113,7 @@ async function handle(db, msg) {
       return rpcResult(id, {
         protocolVersion: params.protocolVersion || '2025-06-18',
         capabilities: {tools: {}},
-        serverInfo: {name: 'healthtracker', version: '3.0.0'},
+        serverInfo: {name: 'camquest', version: '3.0.0'},
         instructions: await instructions(db),
       });
     case 'ping': return rpcResult(id, {});

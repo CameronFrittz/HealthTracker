@@ -1,4 +1,4 @@
-# HealthTracker
+# CamQuest
 
 Live, game-style health tracker: calories, protein, water, sleep, runs, lifting, stretching, vitamins and weight, organised into goals (main quests) with rewards. XP, streaks and achievements carry across goals.
 

@@ -44,6 +44,8 @@ h3 { font-size: 1rem; font-weight: 600; }
 .hud-logo { font-size: 1.4rem; }
 .hud-name { font-family: var(--display); font-size: .78rem; letter-spacing: .14em; white-space: nowrap; }
 .hud-name b { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.hud-name small { display: block; font-family: var(--sans); font-size: .64rem; letter-spacing: .04em; color: var(--muted); margin-top: 2px; }
+.hud-name { line-height: 1.1; }
 .hud-stats { display: flex; gap: 8px; align-items: center; }
 .chip { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 99px; background: var(--panel2); border: 1px solid var(--line2); font-size: .8rem; white-space: nowrap; }
 .chip b { font-family: var(--display); font-variant-numeric: tabular-nums; }

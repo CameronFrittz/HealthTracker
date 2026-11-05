@@ -1,4 +1,4 @@
-// Operation iPad Pro: renders /api/data (raw logs + the stats engine's output) and celebrates progress.
+// CamQuest: renders /api/data (raw logs + the stats engine's output) and celebrates progress.
 (() => {
   const C = {cal: '#ff6b3d', pro: '#5b8cff', water: '#22d3c5', sleep: '#f5c542', move: '#c084fc', good: '#4ade80', bad: '#ff5f6d', line: '#262634', line2: '#33334a', muted: '#9b99a8'};
   const MEAL_ORDER = ['breakfast', 'lunch', 'dinner', 'snack', 'drink', 'supplement', null];
@@ -136,8 +136,7 @@
     if (!g) { $('quest-title').textContent = 'No goal yet. Tell Claude what you’re going for.'; return; }
     const p = g.progress, u = goalUnit(g);
     const fmtV = (v) => (v == null ? '—' : u === '%' ? `${f1(v)}%` : f1(v));
-    document.title = g.reward ? `Operation ${g.reward}` : g.name;
-    $('hud-name').replaceChildren('OPERATION ', el('b', {}, (g.reward || g.name).toUpperCase()));
+    document.title = `CamQuest · ${g.name}`;
     $('quest-name').textContent = `Main quest · ${g.name}${g.status === 'planned' ? ' (starts ' + fmtShort(utc(g.start_date)) + ')' : ''}`;
     const verb = p.direction === 'up' ? 'Gain' : g.metric === 'body_fat' ? 'Cut' : 'Drop';
     const amount = p.start != null && g.target_value != null ? `${f1(Math.abs(g.target_value - p.start)).replace(/\.0$/, '')} ${u === '%' ? 'points of body fat' : 'lb'}` : null;
