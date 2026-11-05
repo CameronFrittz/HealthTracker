@@ -1,4 +1,4 @@
-// Minimal runtime for the Thanksgiving Cut page: loads the CSVs in /data,
+// Minimal runtime for the Thanksgiving Cut page: loads /api/data (the D1 database),
 // runs the calculations, and redraws every [data-draw] element on load and resize.
 (() => {
   const dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
@@ -32,23 +32,44 @@
     }
   };
 
-  api.start = async (sources) => {
-    redraw();
-    await Promise.all(Object.entries(sources).map(async ([id, url]) => {
-      try {
-        const rows = await d3.csv(url + '?v=' + Date.now());
-        store[id] = {status: 'ok', data: rows, columns: rows.columns};
-      } catch (e) {
-        store[id] = {status: 'error', data: [], columns: [], message: String(e)};
-      }
-    }));
+  const load = async (url) => {
+    try {
+      const res = await fetch(url, {cache: 'no-store'});
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const d = await res.json();
+      const foods = d.foods.map((f) => ({entry: String(f.id), ...f}));
+      store.foods = {status: 'ok', data: foods, columns: ['entry', 'date', 'item', 'calories', 'protein_g']};
+      store.days = {status: 'ok', data: d.days, columns: Object.keys(d.days[0] || {date: 1})};
+    } catch (e) {
+      store.foods = store.foods?.status === 'ok' ? store.foods : {status: 'error', data: [], message: String(e)};
+      store.days = store.days?.status === 'ok' ? store.days : {status: 'error', data: [], message: String(e)};
+    }
+    compute();
+  };
+
+  const compute = () => {
     for (const [id, spec] of calcs) {
       const inputs = spec.inputs.map((i) => store[i]);
       if (inputs.some((x) => !x || x.status !== 'ok')) { store[id] = {status: 'error', data: []}; continue; }
       try { store[id] = {status: 'ok', data: spec.fn(...inputs.map((x) => x.data))}; }
       catch (e) { console.error(id, e); store[id] = {status: 'error', data: []}; }
     }
+  };
+
+  api.start = async (url) => {
     redraw();
+    await load(url);
+    redraw();
+    // Pick up new logs without a reload: every minute while the tab is visible, and on return to the tab.
+    let last = JSON.stringify(store.foods.data) + JSON.stringify(store.days.data);
+    const refresh = async () => {
+      if (document.hidden) return;
+      await load(url);
+      const now = JSON.stringify(store.foods.data) + JSON.stringify(store.days.data);
+      if (now !== last) { last = now; redraw(); }
+    };
+    setInterval(refresh, 60000);
+    document.addEventListener('visibilitychange', refresh);
     let w = window.innerWidth, t;
     window.addEventListener('resize', () => {
       clearTimeout(t);

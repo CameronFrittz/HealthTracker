@@ -676,8 +676,8 @@ window.CUT = {cal: 1450, eatback: 75, protein: 130, water: 96, sleep: 7.5, goal:
 })();
 </script>
 
-<p class="site-foot">Logged daily with Claude. Calories and protein are estimates.</p>
+<p class="site-foot">Logged daily with Claude. Updates live. Calories and protein are estimates.</p>
 </div>
-<script>dash.start({foods: 'data/foods.csv', days: 'data/days.csv'});</script>
+<script>dash.start('/api/data');</script>
 </body>
 </html>

@@ -1,10 +1,13 @@
 # Thanksgiving Cut
 
-A static progress page: calories, protein, water, sleep, miles and weight, on the road to 162 lb by Thanksgiving.
+Live progress page for the road to 162 lb by Thanksgiving: calories, protein, water, sleep, miles and weight.
 
-- `index.html` – the page
-- `dash.js` – loads the CSVs and draws the page
-- `data/foods.csv` – one row per food or drink
-- `data/days.csv` – one row per day: weight, water, exercise, sleep
+Hosted on Cloudflare Pages with a D1 database (binding `DB`). No build step; the repo root is the output directory.
 
-No build step. Deploy the repo root as-is (Cloudflare Pages: framework "None", build command empty, output directory `/`).
+- `index.html`, `dash.js` – the page. It reads `/api/data` and refreshes every minute.
+- `functions/api/data.js` – `GET /api/data`, public, read-only.
+- `functions/api/setup.js` – `POST /api/setup {token}`, sets the write token once.
+- `functions/mcp/[token].js` – remote MCP server at `/mcp/<token>` (Streamable HTTP). Tools: `log_food`, `edit_food`, `delete_food`, `update_day`, `get_day`, `get_history`.
+- `lib/store.js` – schema, targets and the logic behind the tools.
+
+The token is secret: anyone with the MCP URL can write to the log. Only its SHA-256 hash is stored.
