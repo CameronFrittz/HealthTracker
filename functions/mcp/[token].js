@@ -4,11 +4,12 @@ import {ensureSchema, checkToken, logFood, logFoods, editFood, deleteFood, updat
   setTargets, getTargets, today, MEALS} from '../../lib/store.js';
 
 const DATE = {type: 'string', description: 'YYYY-MM-DD. Defaults to today in Los Angeles time.'};
-const MEAL = {type: 'string', enum: MEALS, description: 'Which meal it belongs to. Pick the obvious one from context or the time of day.'};
+const MEAL = {type: 'string', enum: MEALS, description: 'Which meal it belongs to. Pick the obvious one from context or the time of day. Use "supplement" for vitamins; that is how the days he took his multivitamin are tracked.'};
 const FOOD = {
   item: {type: 'string', description: 'What it was, specific enough to recognise later, e.g. "Trader Joe\'s paneer tikka masala"'},
   calories: {type: 'number', description: 'Estimate from labels or typical values when he does not give a number.'},
   protein_g: {type: 'number'},
+  water_oz: {type: 'number', description: 'For drinks: fluid ounces ("an Owala" = his 24 oz bottle). Added to the day\'s water total automatically (coffee, soda and sparkling water count). Do not also call update_day for the same ounces.'},
   meal: MEAL,
 };
 
@@ -62,8 +63,11 @@ async function instructions(db) {
   const T = await getTargets(db);
   return `Cameron's Thanksgiving cut tracker, live at https://healthtracker-a6k.pages.dev. Goal: ${T.goal} lb by ${T.goal_date}, which earns him an iPad Pro. ` +
     `Daily targets: ${T.cal} cal plus ${Math.round(T.eatback * 100)}% of exercise calories, ${T.protein} g protein, ${T.water} oz water, ${T.sleep} h sleep. ` +
-    `Whenever he says what he ate, drank, ran, stretched or did yoga, slept or weighed, log it right away (estimate calories and protein if needed, and set the meal), ` +
-    `then say briefly where the day stands. If a response lists newly_unlocked achievements or a level_up, celebrate it. ` +
+    `Whenever he says what he ate, drank, ran, stretched or did yoga, slept or weighed, log it right away (estimate calories and protein if needed, and set the meal). ` +
+    `Log drinks as foods with water_oz so they show in the fuel log; use update_day add_water_oz only for water he can't itemise. ` +
+    `He drinks from a 24 oz Owala bottle: "an Owala" means log "Owala (water)", 0 cal, 24 oz, meal drink. A cup of coffee is 8 oz; a can is 12 oz. ` +
+    `His daily multivitamin is 2 gummies: log it as "Multivitamin gummies (2)", about 15 cal, meal "supplement". ` +
+    `Then say briefly where the day stands. If a response lists newly_unlocked achievements or a level_up, celebrate it. ` +
     `Call get_day first when correcting an entry, to get its id. Today is ${today()} (America/Los_Angeles).`;
 }
 

@@ -1,8 +1,8 @@
 // Operation iPad Pro: renders /api/data (raw logs + the stats engine's output) and celebrates progress.
 (() => {
   const C = {cal: '#ff6b3d', pro: '#5b8cff', water: '#22d3c5', sleep: '#f5c542', move: '#c084fc', good: '#4ade80', bad: '#ff5f6d', line: '#262634', line2: '#33334a', muted: '#9b99a8'};
-  const MEAL_ORDER = ['breakfast', 'lunch', 'dinner', 'snack', 'drink', null];
-  const MEAL_NAME = {breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snack: 'Snacks', drink: 'Drinks', null: 'Other'};
+  const MEAL_ORDER = ['breakfast', 'lunch', 'dinner', 'snack', 'drink', 'supplement', null];
+  const MEAL_NAME = {breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snack: 'Snacks', drink: 'Drinks & water', supplement: 'Supplements', null: 'Other'};
   const f0 = d3.format(',.0f'), f1 = d3.format(',.1f');
   const utc = (s) => new Date(s + 'T12:00:00Z');
   const fmtLong = d3.utcFormat('%A, %b %-d'), fmtShort = d3.utcFormat('%b %-d'), fmtDow = d3.utcFormat('%a');
@@ -252,6 +252,7 @@
       {icon: '😴', name: `Sleep ${f1(T.sleep)} h`, v: sleep, t: T.sleep, val: sleep ? `${hm(sleep)}` : 'not logged', done: sleep >= T.sleep, xp: 50, color: C.sleep},
       {icon: '⚖️', name: 'Weigh in', bonus: true, v: raw.weight_lb != null ? 1 : 0, t: 1, val: raw.weight_lb != null ? `${f1(raw.weight_lb)} lb` : 'after your workout', done: raw.weight_lb != null, xp: 25, color: C.move},
       {icon: '🧘', name: 'Stretch or yoga', bonus: true, v: raw.stretch || 0, t: 1, val: raw.stretch ? `${raw.stretch} session${raw.stretch > 1 ? 's' : ''}${raw.stretch_min ? ` · ${f0(raw.stretch_min)} min` : ''}` : 'even 10 minutes', done: (raw.stretch || 0) > 0, xp: 20, color: '#f472b6'},
+      {icon: '💊', name: 'Take your multi', bonus: true, v: foods.some((f) => f.meal === 'supplement') ? 1 : 0, t: 1, val: foods.some((f) => f.meal === 'supplement') ? 'taken' : 'not yet', done: foods.some((f) => f.meal === 'supplement'), xp: 10, color: '#34d399'},
       {icon: '👟', name: 'Move', bonus: true, v: raw.miles || 0, t: 2, val: raw.miles ? `${f1(raw.miles)} mi · ${f0(raw.exercise_cal || 0)} cal` : 'any run counts', done: (raw.miles || 0) > 0, xp: 20, color: C.move},
     ];
     const main = quests.filter((q) => !q.bonus && q.done).length;
@@ -270,20 +271,26 @@
     // fuel log
     $('fuel-total').textContent = foods.length ? `${foods.length} ${foods.length === 1 ? 'item' : 'items'} · ${f0(calories)} cal · ${f0(protein)} g protein` : '';
     const fuel = $('fuel');
-    if (!foods.length) {
+    if (!foods.length && !water) {
       fuel.replaceChildren(el('div', {class: 'empty'}, el('big', {}, isBoss ? '🦃' : isFuture ? '🗓️' : '🍽️'),
         isBoss ? 'Thanksgiving. Final weigh-in. Then the iPad.' : isFuture ? 'This day hasn’t happened yet.' : 'Nothing logged. Tell Claude what you ate.'));
     } else {
       const maxCal = d3.max(foods, (f) => f.calories) || 1;
+      const tracked = d3.sum(foods, (f) => f.water_oz || 0), untracked = Math.max(0, water - tracked);
+      const row = (f) => el('div', {class: 'food', style: `--w:${(100 * f.calories) / maxCal}%`},
+        el('span', {class: 'f-item'}, f.item, f.water_oz ? el('span', {class: 'f-water'}, `💧 ${f0(f.water_oz)} oz`) : null),
+        el('span', {class: `f-pro${f.protein_g ? '' : ' zero'}`}, `${f0(f.protein_g)} g`),
+        el('span', {class: 'f-cal'}, f0(f.calories)));
       fuel.replaceChildren(...MEAL_ORDER.map((m) => {
         const items = foods.filter((f) => (f.meal || null) === m);
-        if (!items.length) return null;
-        return el('div', {class: 'meal'},
-          el('div', {class: 'meal-head'}, MEAL_NAME[m], el('span', {}, `${f0(d3.sum(items, (f) => f.calories))} cal · ${f0(d3.sum(items, (f) => f.protein_g))} g`)),
-          items.map((f) => el('div', {class: 'food', style: `--w:${(100 * f.calories) / maxCal}%`},
-            el('span', {class: 'f-item'}, f.item),
-            el('span', {class: `f-pro${f.protein_g ? '' : ' zero'}`}, `${f0(f.protein_g)} g`),
-            el('span', {class: 'f-cal'}, f0(f.calories)))));
+        const isDrinks = m === 'drink';
+        if (!items.length && !(isDrinks && untracked)) return null;
+        const head = isDrinks
+          ? el('span', {}, `${f0(d3.sum(items, (f) => f.calories))} cal · `, el('b', {class: 'h2o'}, `${f0(water)} / ${f0(T.water)} oz`))
+          : el('span', {}, `${f0(d3.sum(items, (f) => f.calories))} cal · ${f0(d3.sum(items, (f) => f.protein_g))} g`);
+        const hydro = isDrinks ? el('div', {class: 'h2o-bar'}, el('span', {style: `width:${Math.min(100, (100 * water) / T.water)}%`})) : null;
+        return el('div', {class: 'meal'}, el('div', {class: 'meal-head'}, MEAL_NAME[m], head), hydro, items.map(row),
+          isDrinks && untracked ? el('div', {class: 'food untracked'}, el('span', {class: 'f-item'}, 'Other water (not itemised)', el('span', {class: 'f-water'}, `💧 ${f0(untracked)} oz`)), el('span'), el('span', {class: 'f-cal'}, '0')) : null);
       }).filter(Boolean));
     }
     const extras = [];
@@ -299,7 +306,7 @@
   function renderStreaks() {
     const s = data.stats.streaks || {}, b = data.stats.best_streaks || {}, w = data.stats.last7 || {};
     const defs = [['logging', '🔥', 'days logging'], ['budget', '🎯', 'under budget'], ['protein', '💪', 'protein days'], ['water', '💧', 'water days'],
-      ['sleep', '😴', 'good nights'], ['run', '👟', 'run days'], ['stretch', '🧘', 'stretch days'], ['weigh_in', '⚖️', 'weigh-ins']];
+      ['sleep', '😴', 'good nights'], ['run', '👟', 'run days'], ['stretch', '🧘', 'stretch days'], ['vitamin', '💊', 'vitamin days'], ['weigh_in', '⚖️', 'weigh-ins']];
     $('streak-grid').replaceChildren(...defs.map(([k, icon, lbl]) => {
       const n = s[k] || 0;
       const num = el('span', {class: 'stat-num', id: `st-${k}`}, '0');
@@ -321,6 +328,7 @@
     const habits = [
       ['👟', 'Run', (d) => (d.miles || 0) > 0, C.move],
       ['🧘', 'Stretch / yoga', (d) => (d.stretch || 0) > 0, '#f472b6'],
+      ['💊', 'Multivitamin', (d) => (d.vitamin || 0) > 0, '#34d399'],
       ['⚖️', 'Weigh-in', (d) => d.weight_lb != null, '#a78bfa'],
       ['🎯', 'Under budget', (d) => d.hit?.calories, C.cal],
       ['💪', 'Protein', (d) => d.hit?.protein, C.pro],
@@ -356,7 +364,7 @@
       const dots = el('span', {class: 't-dots'}, ['calories', 'protein', 'water', 'sleep'].map((k, i) => el('i', {style: s?.hit?.[k] ? `background:${[C.cal, C.pro, C.water, C.sleep][i]}` : null})));
       const tile = el('button', {class: cls, type: 'button', disabled: out || null, 'aria-label': `${fmtLong(d)}${s?.rank ? `, rank ${s.rank}` : ''}`, onclick: () => !out && select(iso, true)},
         el('span', {class: 't-top'}, el('span', {class: 't-n'}, d3.utcFormat('%-d')(d)),
-          el('span', {class: 't-tags'}, `${(s?.miles || 0) > 0 ? '👟' : ''}${(s?.stretch || 0) > 0 ? '🧘' : ''}${s?.weight_lb != null ? '⚖️' : ''}`)),
+          el('span', {class: 't-tags'}, `${(s?.miles || 0) > 0 ? '👟' : ''}${(s?.stretch || 0) > 0 ? '🧘' : ''}${(s?.vitamin || 0) > 0 ? '💊' : ''}${s?.weight_lb != null ? '⚖️' : ''}`)),
         boss ? el('span', {class: 't-rank'}, '🦃') : el('span', {class: `t-rank${s?.rank ? ` r-${s.rank}` : ''}`}, s?.rank || (future ? '·' : '')),
         boss ? el('span', {class: 't-boss'}, 'BOSS') : s?.logged ? dots : el('span'));
       kids.push(tile);
