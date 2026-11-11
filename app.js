@@ -397,8 +397,7 @@
     const dates = d3.range(6, -1, -1).map((i) => addDays(data.today, -i));
     $('habit-range').textContent = `${fmtShort(utc(dates[0]))} – ${fmtShort(utc(dates[6]))}`;
     const habits = [
-      ['👟', 'Run', (d) => (d.miles || 0) > 0, C.move],
-      ['🏋️', 'Lift', (d) => (d.lift || 0) > 0, '#fb923c'],
+      ['⚡', 'Worked out', workedOut, C.move],
       ['🧘', 'Stretch / yoga', (d) => (d.stretch || 0) > 0, '#f472b6'],
       ['💊', 'Multivitamin', (d) => (d.vitamin || 0) > 0, '#34d399'],
       ['⚖️', 'Weigh-in', (d) => d.weight_lb != null, '#a78bfa'],
